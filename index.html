@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=13">
+  <link rel="stylesheet" href="css/styles.css?v=14">
 </head>
 <body class="gate-locked">
   <!-- ================= PORTÃO DE ACESSO (LOGIN + CADASTRO OBRIGATÓRIO) ================= -->
@@ -183,6 +183,8 @@
           <p class="muted"><span id="wiz-numero">—</span> · <span id="wiz-status-label">Novo</span></p>
         </div>
         <div class="actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-guia-toggle" aria-pressed="true">🎓 Modo Guiado: ON</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-guia-modal">❓ Passo a passo</button>
           <button type="button" class="btn btn-ghost" id="btn-rascunho">Salvar Rascunho</button>
         </div>
       </div>
@@ -198,6 +200,7 @@
         <!-- ---------- ETAPA 1 ---------- -->
         <fieldset class="step card" data-step="1">
           <legend>Etapa 1 — Documento e Local</legend>
+          <div class="guia-banner" data-guia><b>Dica — Etapa 1:</b> Toque em <b>📍 Capturar GPS</b> para preencher município e endereço sozinho. Sem sinal, selecione o município na lista. O número do auto é gerado automaticamente.</div>
           <div class="grid">
             <label class="col-6">Tipo de documento
               <select name="tipoDocumento" required>
@@ -263,6 +266,7 @@
         <!-- ---------- ETAPA 2 ---------- -->
         <fieldset class="step card" data-step="2" hidden>
           <legend>Etapa 2 — Identificação do Autuado</legend>
+          <div class="guia-banner" data-guia><b>Dica — Etapa 2:</b> Peça RG/CNH ou CNPJ do responsável. O aplicativo valida CPF/CNPJ automaticamente. Para empresas, selecione <b>Pessoa Jurídica (CNPJ)</b>.</div>
           <div class="segmented" role="radiogroup" aria-label="Tipo de pessoa">
             <label><input type="radio" name="tipoPessoa" value="PF" checked> Pessoa Física (CPF)</label>
             <label><input type="radio" name="tipoPessoa" value="PJ"> Pessoa Jurídica (CNPJ)</label>
@@ -308,6 +312,15 @@
         <!-- ---------- ETAPA 3 ---------- -->
         <fieldset class="step card" data-step="3" hidden>
           <legend>Etapa 3 — Enquadramento Legal e Cálculo da Multa</legend>
+          <div class="guia-banner" data-guia><b>Dica — Etapa 3:</b> Não sabe o artigo de cabeça? Toque em uma <b>Ocorrência Comum</b> abaixo ou digite o que encontrou (ex.: madeira, som, caça, fogo). Você pode incluir <b>vários artigos</b> no mesmo auto.</div>
+
+          <div class="situacoes-box" id="guia-situacoes">
+            <div class="situacoes-head">
+              <span class="label-like">⚡ O que foi encontrado em campo? (Atalho rápido)</span>
+              <small class="muted">Toque para adicionar o(s) artigo(s) automaticamente</small>
+            </div>
+            <div class="situacoes-grid" id="lista-situacoes"></div>
+          </div>
 
           <div class="modos" role="radiogroup" aria-label="Modo de enquadramento">
             <label class="modo">
@@ -351,13 +364,17 @@
               <label class="col-4">Valor arbitrado (R$)
                 <input name="valorManual" type="number" min="0" step="0.01" inputmode="decimal">
               </label>
+              <div class="col-12 calc-actions">
+                <button type="button" class="btn btn-amber" id="btn-add-enq-manual">+ Adicionar infração municipal ao Auto</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-enq-manual" hidden>Cancelar edição</button>
+              </div>
             </div>
           </div>
 
           <div id="calc-box" class="calc card-inner" hidden>
             <div class="calc-head">
               <div>
-                <span class="label-like">Dispositivo selecionado</span>
+                <span class="label-like" id="calc-mode-label">Dispositivo selecionado</span>
                 <strong id="calc-artigo">—</strong>
                 <small id="calc-faixa" class="muted"></small>
               </div>
@@ -374,6 +391,27 @@
               </label>
             </div>
             <p id="calc-nota" class="nota" hidden></p>
+            <p id="calc-guia-nota" class="guia-inline" data-guia hidden></p>
+            <div class="calc-footer">
+              <div class="calc-sub">
+                <span class="label-like">Subtotal deste artigo</span>
+                <strong id="calc-sub-valor">R$ 0,00</strong>
+                <small id="calc-sub-memoria" class="muted"></small>
+              </div>
+              <div class="calc-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-enq" hidden>Cancelar edição</button>
+                <button type="button" class="btn btn-amber" id="btn-add-enq">+ Adicionar artigo ao Auto</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="enq-lista-wrap" class="enq-wrap">
+            <div class="enq-head">
+              <strong>Artigos incluídos neste Auto (<span id="enq-count">0</span>)</strong>
+              <small class="muted">Você pode incluir 1 ou mais artigos; o total abaixo soma todos</small>
+            </div>
+            <div id="enq-lista" class="enq-lista"></div>
+            <p id="enq-dica-termo" class="nota" hidden></p>
           </div>
 
           <div class="total-box">
@@ -384,14 +422,19 @@
             <small id="calc-memoria" class="muted"></small>
           </div>
 
-          <label class="full">Descrição circunstanciada da conduta
-            <textarea name="descricao" rows="5" required placeholder="Descreva o fato: o quê, quando, onde, como, quantidades, espécies, petrechos e circunstâncias agravantes/atenuantes."></textarea>
-          </label>
+          <div class="desc-wrap full">
+            <div class="desc-head">
+              <label for="f-descricao" class="desc-label">Descrição circunstanciada da conduta</label>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-modelo-desc">✨ Gerar rascunho da descrição</button>
+            </div>
+            <textarea id="f-descricao" name="descricao" rows="5" required placeholder="Descreva o fato: o quê, quando, onde, como, quantidades, espécies, petrechos e circunstâncias agravantes/atenuantes."></textarea>
+          </div>
         </fieldset>
 
         <!-- ---------- ETAPA 4 ---------- -->
         <fieldset class="step card" data-step="4" hidden>
           <legend>Etapa 4 — Termos Vinculados, Evidências e Assinaturas</legend>
+          <div class="guia-banner" data-guia><b>Dica — Etapa 4:</b> Só marque Apreensão ou Embargo se houver bens recolhidos ou área interditada. Se o autuado recusar assinar, marque a recusa e informe <b>2 testemunhas</b>.</div>
 
           <section class="sub">
             <label class="check"><input type="checkbox" name="apreensaoAtivo"> <strong>Termo de Apreensão / Depósito</strong></label>
@@ -472,6 +515,8 @@
             </div>
           </section>
         </fieldset>
+
+        <div id="wiz-erros" class="wiz-erros" role="alert" hidden></div>
 
         <div class="wiz-nav">
           <button type="button" class="btn btn-ghost" id="btn-voltar">← Voltar</button>
@@ -735,6 +780,25 @@
     </form>
   </dialog>
 
+  <dialog id="modal-guia" class="modal modal-sm" closedby="any" aria-labelledby="guia-modal-title">
+    <div class="modal-head">
+      <h2 id="guia-modal-title">Passo a passo para a 1ª Autuação</h2>
+      <form method="dialog"><button type="submit" class="btn btn-ghost btn-sm" aria-label="Fechar guia">✕</button></form>
+    </div>
+    <div class="guia-modal-body">
+      <ol class="guia-steps">
+        <li><b>1. Local e GPS:</b> toque em <b>📍 Capturar GPS</b> para preencher latitude, longitude, município e endereço automaticamente. Sem internet, escolha o município na lista.</li>
+        <li><b>2. Dados do Autuado:</b> informe CPF (Pessoa Física) ou CNPJ (Pessoa Jurídica). O app valida os dígitos na hora.</li>
+        <li><b>3. Enquadramento múltiplo e cálculo:</b> use os atalhos de <b>Ocorrências Comuns</b> ou busque pelo termo do fato (madeira, caça, fogo, som…). Ajuste quantidade/valor e clique em <b>+ Adicionar artigo ao Auto</b> — você pode incluir quantos artigos forem necessários. Use <b>✨ Gerar rascunho da descrição</b> para montar o texto base e complemente com os detalhes do local.</li>
+        <li><b>4. Termos, Fotos e Assinaturas:</b> marque Apreensão ou Embargo apenas se aplicável, anexe até 4 fotos e colha as assinaturas. Se houver recusa, marque a caixa correspondente e registre 2 testemunhas.</li>
+        <li><b>5. Via Oficial e Prazo:</b> ao finalizar, o app abre a Via Oficial (PDF/impressão) com prazo de defesa de <b>10 dias úteis</b> (IN SEMA nº 01/2024 e Lei Estadual nº 5.405/1992). Sem sinal, o auto fica salvo no aparelho e você envia depois na aba <b>Sincronização</b>.</li>
+      </ol>
+      <div class="actions end" style="margin-top:.85rem;">
+        <form method="dialog"><button type="submit" class="btn btn-primary btn-sm">Entendi</button></form>
+      </div>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Raiz exclusiva para impressão -->
@@ -743,7 +807,7 @@
   <script src="js/municipios.js"></script>
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
-  <script type="module" src="js/cloud.js?v=12"></script>
-  <script src="js/app.js?v=13"></script>
+  <script type="module" src="js/cloud.js?v=14"></script>
+  <script src="js/app.js?v=14"></script>
 </body>
 </html>

@@ -158,17 +158,70 @@
         tipoPessoa: "PF", ufEnd: "MA", modo: "federal", quantidade: 1,
         agentePosto: agente.agentePosto || "Sd PM", agenteNome: agente.agenteNome || "", agenteMatricula: agente.agenteMatricula || ""
       },
-      artigoId: null, itens: [], fotos: [], sig: { agente: null, autuado: null },
+      artigoId: null, enquadramentos: [], itens: [], fotos: [], sig: { agente: null, autuado: null },
       total: 0, memoria: "", regiao: ""
     };
   }
   const artigoById = (id) => window.LEGISLACAO.find((a) => a.id === id);
 
+  function normalizarEnquadramentos(auto) {
+    if (!auto) return [];
+    if (Array.isArray(auto.enquadramentos) && auto.enquadramentos.length) {
+      return auto.enquadramentos;
+    }
+    const f = auto.f || {};
+    if (f.modo === "municipal_manual" && (f.leiMunicipal || f.artigoManual)) {
+      const val = Number(f.valorManual ?? auto.total) || 0;
+      return [{
+        uid: uid(),
+        modo: "municipal_manual",
+        artigoId: null,
+        categoria: "Municipal",
+        artigo: f.artigoManual || "",
+        titulo: f.tipoManual || "Infração municipal",
+        norma: f.leiMunicipal || "",
+        base: f.leiMunicipal || "",
+        resumo: f.tipoManual || "",
+        quantidade: "",
+        valorBase: String(val || ""),
+        acrescimo: "",
+        total: Math.round(val * 100) / 100,
+        memoria: auto.memoria || (val ? `Valor arbitrado pelo agente conforme ${f.leiMunicipal || "lei municipal"}` : "")
+      }];
+    }
+    const art = artigoById(auto.artigoId);
+    if (art) {
+      const calcRes = window.calcularMulta(art.calc, {
+        quantidade: f.quantidade || 1,
+        valorBase: f.valorBase,
+        acrescimo: f.acrescimo
+      });
+      const total = Number(auto.total) > 0 ? Number(auto.total) : calcRes.total;
+      return [{
+        uid: uid(),
+        modo: art.esfera === "municipal" ? "municipal_ilha" : "federal",
+        artigoId: art.id,
+        categoria: art.categoria,
+        artigo: art.artigo,
+        titulo: art.titulo,
+        norma: art.norma,
+        base: art.base,
+        resumo: art.resumo,
+        quantidade: f.quantidade ?? 1,
+        valorBase: f.valorBase ?? (art.calc.min ?? ""),
+        acrescimo: f.acrescimo ?? (art.calc.acrescimo ?? ""),
+        total: Math.round(total * 100) / 100,
+        memoria: auto.memoria || calcRes.memoria
+      }];
+    }
+    return [];
+  }
+
   // ======================================================================
   // Roteamento
   // ======================================================================
   let currentRoute = "painel";
-  const wiz = { auto: null, step: 1, dirty: false, pendingArtigo: null };
+  const wiz = { auto: null, step: 1, dirty: false, pendingArtigo: null, editEnqUid: null, situacaoDica: "" };
 
   function parseHash() {
     const hash = location.hash.replace(/^#\/?/, "") || "painel";
@@ -216,7 +269,7 @@
         }
       } else {
         const reaproveitar = wiz.auto && !wiz.dirty && !cacheAutos.some((a) => a.id === wiz.auto.id);
-        if (reaproveitar) { wiz.auto.f.dataHora = nowLocalInput(); wiz.auto.artigoId = null; abrirAssistente(wiz.auto); }
+        if (reaproveitar) { wiz.auto.f.dataHora = nowLocalInput(); wiz.auto.artigoId = null; wiz.auto.enquadramentos = []; abrirAssistente(wiz.auto); }
         else abrirAssistente(novoAuto());
       }
     }
@@ -247,10 +300,14 @@
   // ======================================================================
   const statusLabel = { rascunho: "Rascunho", pendente: "Pendente", sincronizado: "Sincronizado" };
   const artigoTexto = (a) => {
-    if (a.f?.modo === "municipal_manual") return `${a.f.artigoManual || ""} — ${a.f.leiMunicipal || ""}`;
-    const art = artigoById(a.artigoId);
-    if (!art) return "";
-    return norm(art.artigo) === norm(art.titulo) ? art.artigo : `${art.artigo} — ${art.titulo}`;
+    const list = normalizarEnquadramentos(a);
+    if (!list.length) return "";
+    if (list.length === 1) {
+      const e = list[0];
+      if (e.modo === "municipal_manual") return `${e.artigo || ""} — ${e.norma || ""}`.trim();
+      return norm(e.artigo) === norm(e.titulo) ? e.artigo : `${e.artigo} — ${e.titulo}`;
+    }
+    return `${list.map((e) => e.artigo || e.titulo).join("; ")} (${list.length} artigos)`;
   };
 
   function cardAuto(a, { sync = false } = {}) {
@@ -295,8 +352,12 @@
 
   function filtrarLista() {
     const q = norm($("#f-busca").value), st = $("#f-status").value;
-    const list = cacheAutos.filter((a) => (!st || a.status === st) &&
-      (!q || norm([a.numero, a.f?.nome, a.f?.municipio, artigoTexto(a), a.f?.documento].join(" ")).includes(q)));
+    const list = cacheAutos.filter((a) => {
+      if (st && a.status !== st) return false;
+      if (!q) return true;
+      const enqSearch = normalizarEnquadramentos(a).map((e) => `${e.artigo} ${e.titulo} ${e.norma}`).join(" ");
+      return norm([a.numero, a.f?.nome, a.f?.municipio, artigoTexto(a), enqSearch, a.f?.documento].join(" ")).includes(q);
+    });
     $("#lista-autos").innerHTML = list.length ? list.map((a) => cardAuto(a)).join("")
       : `<div class="vazio">${cacheAutos.length ? "Nenhum auto corresponde ao filtro." : "Nenhum auto registrado. Toque em <b>Lavrar Novo Auto</b> ou carregue o exemplo demonstrativo."}</div>`;
   }
@@ -358,16 +419,58 @@
     }
   }
 
+  const GUIA_KEY = "bpa-modo-guiado";
+  function aplicarModoGuiado(ativo) {
+    document.body.classList.toggle("guia-off", !ativo);
+    const btn = $("#btn-guia-toggle");
+    if (btn) {
+      btn.setAttribute("aria-pressed", String(ativo));
+      btn.textContent = ativo ? "🎓 Modo Guiado: ON" : "🎓 Modo Guiado: OFF";
+    }
+    try { localStorage.setItem(GUIA_KEY, ativo ? "1" : "0"); } catch { /* ignore */ }
+  }
+  $("#btn-guia-toggle")?.addEventListener("click", () => {
+    const ativo = document.body.classList.contains("guia-off");
+    aplicarModoGuiado(ativo);
+    toast(ativo ? "Modo Guiado ativado." : "Modo Guiado ocultado.");
+  });
+  $("#btn-guia-modal")?.addEventListener("click", () => {
+    const dlg = $("#modal-guia");
+    if (dlg && !dlg.open) dlg.showModal();
+  });
+
+  function limparErrosEtapa() {
+    const box = $("#wiz-erros");
+    if (!box) return;
+    box.hidden = true;
+    box.innerHTML = "";
+  }
+  function mostrarErrosEtapa(erros) {
+    const box = $("#wiz-erros");
+    if (!box) return;
+    if (!erros || !erros.length) { limparErrosEtapa(); return; }
+    box.innerHTML = `<strong>Falta preencher nesta etapa:</strong><ul>${erros.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>`;
+    box.hidden = false;
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
   function abrirAssistente(auto) {
     wiz.auto = auto;
+    wiz.auto.enquadramentos = structuredClone(normalizarEnquadramentos(auto));
+    wiz.auto.artigoId = null;
+    wiz.editEnqUid = null;
+    wiz.situacaoDica = "";
     wiz.dirty = false;
     escreverForm(auto.f);
+    limparErrosEtapa();
     $("#wiz-title").textContent = auto.criadoEm && cacheAutos.some((a) => a.id === auto.id) ? "Editar Auto" : "Lavrar Novo Auto";
     $("#wiz-numero").textContent = auto.numero;
     $("#wiz-status-label").textContent = statusLabel[auto.status] || "Novo";
     $$(".invalid", form).forEach((el) => el.classList.remove("invalid"));
     atualizarRegiao(); atualizarPessoa(); validarDocumento(false);
     atualizarModo(false);
+    renderEnquadramentos();
+    recalcular();
     renderItens(); renderFotos();
     toggleTermos();
     sigs.agente.set(auto.sig?.agente || null);
@@ -383,10 +486,11 @@
         if (art.esfera === "municipal" && !F("municipio").value) { F("municipio").value = "São Luís"; atualizarRegiao(); }
         F("modo").value = art.esfera === "municipal" ? "municipal_ilha" : "federal";
         atualizarModo(false);
-        selecionarArtigo(art.id);
+        const added = adicionarArtigoPorId(art.id);
+        if (added) abrirEdicaoEnquadramento(added.uid);
         wiz.dirty = true;
         irEtapa(3);
-        toast(`${art.artigo} pré-selecionado.`);
+        toast(`${art.artigo} adicionado ao Auto — ajuste a quantidade/valor se necessário.`);
         return;
       }
     }
@@ -395,6 +499,7 @@
 
   function irEtapa(n) {
     wiz.step = n;
+    limparErrosEtapa();
     $$("fieldset.step").forEach((fs) => (fs.hidden = Number(fs.dataset.step) !== n));
     $$("#stepper button").forEach((b) => {
       const s = Number(b.dataset.step);
@@ -412,7 +517,8 @@
   $("#btn-voltar").addEventListener("click", () => irEtapa(Math.max(1, wiz.step - 1)));
   $("#btn-proximo").addEventListener("click", () => {
     const erros = validarEtapa(wiz.step);
-    if (erros.length) { toast(erros[0], true); return; }
+    if (erros.length) { mostrarErrosEtapa(erros); toast(erros[0], true); return; }
+    limparErrosEtapa();
     irEtapa(Math.min(4, wiz.step + 1));
   });
   $("#btn-rascunho").addEventListener("click", async () => { await salvar("rascunho"); });
@@ -655,7 +761,414 @@
     return ok;
   }
 
-  // ---------- Etapa 3: enquadramento ----------
+  // ---------- Etapa 3: guia rápido e múltiplos enquadramentos ----------
+  const SITUACOES_COMUNS = [
+    {
+      id: "sit-madeira", icon: "🪵", titulo: "Madeira / carvão sem DOF",
+      sub: "Art. 47 — Dec. 6.514/08", ids: ["D6514-A47"],
+      dicaTermo: "Dica: na Etapa 4, marque Termo de Apreensão para registrar a madeira/carga recolhida."
+    },
+    {
+      id: "sit-motosserra", icon: "🪚", titulo: "Motosserra sem licença",
+      sub: "Art. 57 — Dec. 6.514/08", ids: ["D6514-A57"],
+      dicaTermo: "Dica: na Etapa 4, marque Termo de Apreensão e informe marca, modelo e nº de série da motosserra."
+    },
+    {
+      id: "sit-desmat-combo", icon: "🌳", titulo: "Desmatamento + Motosserra",
+      sub: "2 artigos: Arts. 50 e 57", ids: ["D6514-A50", "D6514-A57"],
+      dicaTermo: "Dica: na Etapa 4, marque Termo de Embargo para a área desmatada e Termo de Apreensão para a motosserra."
+    },
+    {
+      id: "sit-fogo", icon: "🔥", titulo: "Queimada / fogo sem autorização",
+      sub: "Art. 58 — Dec. 12.189/24", ids: ["D6514-A58"],
+      dicaTermo: "Dica: registre a área atingida em hectares e anexe fotos na Etapa 4."
+    },
+    {
+      id: "sit-fauna", icon: "🦜", titulo: "Caça / pássaro / fauna silvestre",
+      sub: "Art. 24, I — Dec. 6.514/08", ids: ["D6514-A24-I"],
+      dicaTermo: "Dica: na Etapa 4, marque Termo de Apreensão para animais, gaiolas ou apetrechos (encaminhar ao CETAS)."
+    },
+    {
+      id: "sit-maustratos", icon: "🐾", titulo: "Maus-tratos a animais",
+      sub: "Art. 29 — Dec. 12.877/26", ids: ["D6514-A29"],
+      dicaTermo: "Dica: anexe fotos do animal e do local na Etapa 4; marque Apreensão se houver recolhimento."
+    },
+    {
+      id: "sit-pesca", icon: "🎣", titulo: "Pesca ilegal / defeso / petrecho",
+      sub: "Art. 35 — Dec. 6.514/08", ids: ["D6514-A35"],
+      dicaTermo: "Dica: informe kg de pescado no cálculo e marque Termo de Apreensão para redes ou embarcação na Etapa 4."
+    },
+    {
+      id: "sit-som", icon: "🔊", titulo: "Poluição sonora",
+      sub: "Grande Ilha (Lei 7.031) / Interior (Art. 61)", ids: ["LM7031-MEDIA"], fallbackInteriorId: "D6514-A61",
+      dicaTermo: "Dica: registre o horário, a fonte sonora e, se houver, a medição em decibéis e equipamentos apreendidos."
+    }
+  ];
+
+  function renderSituacoes() {
+    const el = $("#lista-situacoes");
+    if (!el) return;
+    el.innerHTML = SITUACOES_COMUNS.map((s) => `
+      <button type="button" class="sit-card" data-sit="${esc(s.id)}">
+        <span class="sit-icon" aria-hidden="true">${s.icon}</span>
+        <span class="sit-title">${esc(s.titulo)}</span>
+        <span class="sit-sub">${esc(s.sub)}</span>
+      </button>`).join("");
+  }
+
+  function criarEnquadramentoDeArtigo(art, { quantidade = 1, valorBase, acrescimo } = {}) {
+    const q = quantidade === "" || quantidade == null ? 1 : quantidade;
+    const vb = valorBase !== undefined ? valorBase : (art.calc.min ?? "");
+    const ac = acrescimo !== undefined ? acrescimo : (art.calc.acrescimo ?? "");
+    const { total, memoria } = window.calcularMulta(art.calc, { quantidade: q, valorBase: vb, acrescimo: ac });
+    return {
+      uid: uid(),
+      modo: art.esfera === "municipal" ? "municipal_ilha" : "federal",
+      artigoId: art.id,
+      categoria: art.categoria,
+      artigo: art.artigo,
+      titulo: art.titulo,
+      norma: art.norma,
+      base: art.base,
+      resumo: art.resumo,
+      quantidade: q,
+      valorBase: vb,
+      acrescimo: ac,
+      total: Math.round(total * 100) / 100,
+      memoria
+    };
+  }
+
+  function adicionarArtigoPorId(artId) {
+    if (!wiz.auto) return null;
+    if (!Array.isArray(wiz.auto.enquadramentos)) wiz.auto.enquadramentos = [];
+    const art = artigoById(artId);
+    if (!art) return null;
+    const existente = wiz.auto.enquadramentos.find((e) => e.artigoId === art.id);
+    if (existente) return existente;
+    const item = criarEnquadramentoDeArtigo(art);
+    wiz.auto.enquadramentos.push(item);
+    return item;
+  }
+
+  $("#lista-situacoes")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-sit]");
+    if (!btn || !wiz.auto) return;
+    const sit = SITUACOES_COMUNS.find((s) => s.id === btn.dataset.sit);
+    if (!sit) return;
+    if (!Array.isArray(wiz.auto.enquadramentos)) wiz.auto.enquadramentos = [];
+
+    const reg = detectaRegiao(F("municipio").value).codigo;
+    let targetIds = sit.ids;
+    let usouFallbackInterior = false;
+    if (sit.fallbackInteriorId && reg !== "ilha") {
+      targetIds = [sit.fallbackInteriorId];
+      usouFallbackInterior = true;
+    }
+
+    const adicionados = [];
+    let primeiro = null;
+    for (const artId of targetIds) {
+      const jaTinha = wiz.auto.enquadramentos.some((x) => x.artigoId === artId);
+      const item = adicionarArtigoPorId(artId);
+      if (item) {
+        if (!primeiro) primeiro = item;
+        if (!jaTinha) adicionados.push(item);
+      }
+    }
+
+    wiz.situacaoDica = sit.dicaTermo || "";
+    wiz.dirty = true;
+    limparErrosEtapa();
+    renderEnquadramentos();
+    if (primeiro) {
+      abrirEdicaoEnquadramento(primeiro.uid, { scroll: true });
+    }
+    recalcular();
+
+    if (adicionados.length > 1) {
+      toast(`${adicionados.length} artigos adicionados (${adicionados.map((x) => x.artigo).join(" + ")}). Ajuste quantidades se necessário.`);
+    } else if (adicionados.length === 1) {
+      toast(usouFallbackInterior
+        ? `${adicionados[0].artigo} adicionado (fora da Grande Ilha). Ajuste o valor ou inclua lei municipal manual.`
+        : `${adicionados[0].artigo} adicionado! Ajuste quantidade/valor abaixo se precisar.`);
+    } else {
+      toast("Este(s) artigo(s) já estava(m) na lista — aberto para ajuste.");
+    }
+  });
+
+  function atualizarBotoesEditor() {
+    const editando = Boolean(wiz.editEnqUid);
+    const btnAuto = $("#btn-add-enq");
+    const btnCancel = $("#btn-cancel-enq");
+    const btnMan = $("#btn-add-enq-manual");
+    const btnCancelMan = $("#btn-cancel-enq-manual");
+    const modeLabel = $("#calc-mode-label");
+    if (btnAuto) btnAuto.textContent = editando ? "✓ Salvar alteração" : "+ Adicionar artigo ao Auto";
+    if (btnCancel) btnCancel.hidden = !editando;
+    if (btnMan) btnMan.textContent = editando ? "✓ Salvar alteração municipal" : "+ Adicionar infração municipal ao Auto";
+    if (btnCancelMan) btnCancelMan.hidden = !editando;
+    if (modeLabel) modeLabel.textContent = editando ? "Editando artigo incluído no Auto" : "Dispositivo selecionado (clique em Adicionar)";
+  }
+
+  function limparEditorEnquadramento() {
+    wiz.editEnqUid = null;
+    if (wiz.auto) wiz.auto.artigoId = null;
+    if (F("valorBase")) { F("valorBase").value = ""; F("valorBase").classList.remove("invalid"); }
+    if (F("acrescimo")) F("acrescimo").value = "";
+    if (F("quantidade")) F("quantidade").value = 1;
+    if (F("leiMunicipal")) { F("leiMunicipal").value = ""; F("leiMunicipal").classList.remove("invalid"); }
+    if (F("artigoManual")) { F("artigoManual").value = ""; F("artigoManual").classList.remove("invalid"); }
+    if (F("tipoManual")) F("tipoManual").value = "";
+    if (F("valorManual")) F("valorManual").value = "";
+    atualizarBotoesEditor();
+    renderArtigos();
+    configurarCalc();
+    renderEnquadramentos();
+    recalcular();
+  }
+
+  function abrirEdicaoEnquadramento(enqUid, { scroll = false } = {}) {
+    const list = wiz.auto?.enquadramentos || [];
+    const item = list.find((x) => x.uid === enqUid);
+    if (!item) return;
+    wiz.editEnqUid = item.uid;
+    if (item.modo === "municipal_manual") {
+      F("modo").value = "municipal_manual";
+      F("leiMunicipal").value = item.norma || "";
+      F("artigoManual").value = item.artigo || "";
+      F("tipoManual").value = item.titulo || item.resumo || "";
+      F("valorManual").value = item.total || "";
+      atualizarModo(false);
+    } else {
+      F("modo").value = item.modo === "municipal_ilha" ? "municipal_ilha" : "federal";
+      wiz.auto.artigoId = item.artigoId;
+      atualizarModo(false);
+      F("quantidade").value = item.quantidade ?? 1;
+      F("valorBase").value = item.valorBase ?? "";
+      F("acrescimo").value = item.acrescimo ?? "";
+    }
+    atualizarBotoesEditor();
+    configurarCalc();
+    renderEnquadramentos();
+    recalcular();
+    if (scroll) {
+      const target = item.modo === "municipal_manual" ? $("#painel-manual") : $("#calc-box");
+      target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  function construirEnquadramentoAtual({ silencioso = false } = {}) {
+    const modo = F("modo").value;
+    if (modo === "municipal_manual") {
+      const lei = F("leiMunicipal").value.trim();
+      const artMan = F("artigoManual").value.trim();
+      const tipo = F("tipoManual").value.trim();
+      const val = Number(F("valorManual").value) || 0;
+      if (!lei || !artMan) {
+        if (!silencioso) {
+          if (!lei) F("leiMunicipal").classList.add("invalid");
+          if (!artMan) F("artigoManual").classList.add("invalid");
+        }
+        return { ok: false, erro: "Informe a lei/código municipal e o artigo/parágrafo/inciso." };
+      }
+      if (F("tipoDocumento").value === "Auto de Infração Ambiental" && !(val > 0)) {
+        return { ok: false, erro: "Informe um valor arbitrado maior que zero." };
+      }
+      return {
+        ok: true,
+        item: {
+          uid: wiz.editEnqUid || uid(),
+          modo: "municipal_manual",
+          artigoId: null,
+          categoria: "Municipal",
+          artigo: artMan,
+          titulo: tipo || "Infração municipal",
+          norma: lei,
+          base: lei,
+          resumo: tipo || "",
+          quantidade: "",
+          valorBase: String(val || ""),
+          acrescimo: "",
+          total: Math.round(val * 100) / 100,
+          memoria: val ? `Valor arbitrado pelo agente conforme ${lei}` : ""
+        }
+      };
+    }
+
+    const art = artigoById(wiz.auto?.artigoId);
+    if (!art) return { ok: false, erro: "Selecione um artigo na lista ou toque em uma Ocorrência Comum." };
+    const vbEl = F("valorBase");
+    const vbNum = Number(vbEl.value);
+    const faixaInvalida = !$('[data-calc="valorBase"]').hidden && vbEl.value !== "" && art.calc.min != null && (vbNum < art.calc.min || vbNum > art.calc.max);
+    if (faixaInvalida) {
+      if (!silencioso) vbEl.classList.add("invalid");
+      return { ok: false, erro: `Valor base fora da faixa legal (${brl(art.calc.min)} a ${brl(art.calc.max)}).` };
+    }
+    const item = criarEnquadramentoDeArtigo(art, {
+      quantidade: F("quantidade").value,
+      valorBase: vbEl.value,
+      acrescimo: F("acrescimo").value
+    });
+    if (wiz.editEnqUid) item.uid = wiz.editEnqUid;
+    if (F("tipoDocumento").value === "Auto de Infração Ambiental" && !(item.total > 0)) {
+      return { ok: false, erro: "O subtotal da multa deste artigo deve ser maior que zero." };
+    }
+    return { ok: true, item };
+  }
+
+  function adicionarOuSalvarEnquadramento() {
+    if (!wiz.auto) return;
+    if (!Array.isArray(wiz.auto.enquadramentos)) wiz.auto.enquadramentos = [];
+    const res = construirEnquadramentoAtual();
+    if (!res.ok) { toast(res.erro, true); return; }
+    const item = res.item;
+    const editIdx = wiz.editEnqUid ? wiz.auto.enquadramentos.findIndex((x) => x.uid === wiz.editEnqUid) : -1;
+
+    if (editIdx >= 0) {
+      if (item.artigoId && wiz.auto.enquadramentos.some((x, i) => i !== editIdx && x.artigoId === item.artigoId)) {
+        toast("Este artigo já está na lista deste Auto.", true);
+        return;
+      }
+      wiz.auto.enquadramentos[editIdx] = item;
+      toast(`Artigo ${item.artigo} atualizado.`);
+    } else {
+      if (item.artigoId && wiz.auto.enquadramentos.some((x) => x.artigoId === item.artigoId)) {
+        toast("Este artigo já está na lista — clique em ✎ Editar nele para ajustar quantidade ou valor.", true);
+        return;
+      }
+      wiz.auto.enquadramentos.push(item);
+      toast(`Artigo adicionado! Você pode incluir outro ou clicar em Próximo.`);
+    }
+    wiz.dirty = true;
+    limparErrosEtapa();
+    limparEditorEnquadramento();
+  }
+
+  function confirmarEnquadramentoPendenteSeVazio() {
+    if (!wiz.auto) return;
+    if (!Array.isArray(wiz.auto.enquadramentos)) wiz.auto.enquadramentos = [];
+    if (wiz.editEnqUid) {
+      const res = construirEnquadramentoAtual({ silencioso: true });
+      if (res.ok) {
+        const idx = wiz.auto.enquadramentos.findIndex((x) => x.uid === wiz.editEnqUid);
+        if (idx >= 0) wiz.auto.enquadramentos[idx] = res.item;
+        wiz.editEnqUid = null;
+        wiz.auto.artigoId = null;
+        atualizarBotoesEditor();
+        renderEnquadramentos();
+        recalcular();
+      }
+      return;
+    }
+    if (wiz.auto.enquadramentos.length === 0) {
+      const res = construirEnquadramentoAtual({ silencioso: true });
+      if (res.ok) {
+        wiz.auto.enquadramentos.push(res.item);
+        wiz.auto.artigoId = null;
+        atualizarBotoesEditor();
+        renderEnquadramentos();
+        recalcular();
+      }
+    }
+  }
+
+  function renderEnquadramentos() {
+    const list = wiz.auto?.enquadramentos || [];
+    const countEl = $("#enq-count");
+    if (countEl) countEl.textContent = String(list.length);
+    const el = $("#enq-lista");
+    if (!el) return;
+    if (!list.length) {
+      el.innerHTML = `<div class="enq-empty">Nenhum artigo adicionado ainda. Escolha uma <b>Ocorrência Comum</b> acima ou selecione um artigo na lista.</div>`;
+    } else {
+      el.innerHTML = list.map((it, i) => `
+        <div class="enq-item ${wiz.editEnqUid === it.uid ? "is-editing" : ""} ${it.modo !== "federal" ? "is-municipal" : ""}">
+          <div class="enq-item-top">
+            <div class="enq-item-info">
+              <div>
+                <span class="tag tag-num">#${i + 1}</span>
+                <span class="tag ${it.modo !== "federal" ? "tag-mun" : ""}">${esc(it.categoria || (it.modo === "federal" ? "Federal/MA" : "Municipal"))}</span>
+              </div>
+              <b>${esc(it.artigo)}${it.titulo && norm(it.titulo) !== norm(it.artigo) ? ` — ${esc(it.titulo)}` : ""}</b>
+              <span class="enq-item-norma">${esc(it.norma || "")}</span>
+              ${it.memoria ? `<span class="enq-item-mem">${esc(it.memoria)}</span>` : ""}
+            </div>
+            <div class="enq-item-side">
+              <span class="enq-item-val">${brl(it.total)}</span>
+              <div class="enq-item-acts">
+                <button type="button" class="btn btn-ghost btn-sm" data-enq-edit="${esc(it.uid)}">✎ Editar</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-enq-rm="${esc(it.uid)}" aria-label="Remover artigo ${i + 1}">✕</button>
+              </div>
+            </div>
+          </div>
+        </div>`).join("");
+    }
+    const dicaEl = $("#enq-dica-termo");
+    if (dicaEl) {
+      if (list.length && wiz.situacaoDica) {
+        dicaEl.textContent = wiz.situacaoDica;
+        dicaEl.hidden = false;
+      } else {
+        dicaEl.hidden = true;
+      }
+    }
+  }
+
+  $("#enq-lista")?.addEventListener("click", (e) => {
+    const rm = e.target.closest("[data-enq-rm]");
+    if (rm && wiz.auto) {
+      const targetUid = rm.dataset.enqRm;
+      wiz.auto.enquadramentos = (wiz.auto.enquadramentos || []).filter((x) => x.uid !== targetUid);
+      if (wiz.editEnqUid === targetUid) limparEditorEnquadramento();
+      else { renderEnquadramentos(); recalcular(); }
+      wiz.dirty = true;
+      return;
+    }
+    const ed = e.target.closest("[data-enq-edit]");
+    if (ed) abrirEdicaoEnquadramento(ed.dataset.enqEdit, { scroll: true });
+  });
+
+  $("#btn-add-enq")?.addEventListener("click", adicionarOuSalvarEnquadramento);
+  $("#btn-add-enq-manual")?.addEventListener("click", adicionarOuSalvarEnquadramento);
+  $("#btn-cancel-enq")?.addEventListener("click", limparEditorEnquadramento);
+  $("#btn-cancel-enq-manual")?.addEventListener("click", limparEditorEnquadramento);
+
+  $("#btn-modelo-desc")?.addEventListener("click", () => {
+    confirmarEnquadramentoPendenteSeVazio();
+    const f = lerForm();
+    const enqs = wiz.auto?.enquadramentos || [];
+    const dataTxt = f.dataHora ? fmtDataHora(f.dataHora) : new Date().toLocaleString("pt-BR");
+    const mun = f.municipio || "[município]";
+    const uf = f.uf || "MA";
+    const ref = f.referencia ? ` (${f.referencia})` : "";
+    const coords = f.latitude && f.longitude ? `, coordenadas GPS ${f.latitude}, ${f.longitude}` : "";
+    const autuado = f.nome ? `${f.nome}${f.documento ? ` (${f.tipoPessoa === "PJ" ? "CNPJ" : "CPF"} ${f.documento})` : ""}` : "[nome do autuado]";
+
+    const linhas = [
+      `Em ${dataTxt}, no município de ${mun}/${uf}${ref}${coords}, durante fiscalização ambiental realizada por guarnição do Batalhão de Polícia Ambiental (PMMA), foi constatada infração atribuída a ${autuado}:`
+    ];
+    if (enqs.length) {
+      enqs.forEach((it, idx) => {
+        const res = it.resumo || it.titulo || "";
+        const mem = it.memoria ? ` [${it.memoria}]` : "";
+        linhas.push(`${idx + 1}) ${it.artigo}${it.norma ? ` — ${it.norma}` : ""}: ${res}${mem}`);
+      });
+    } else {
+      linhas.push("- [Selecione ou descreva o artigo infringido]");
+    }
+    linhas.push("Relato complementar do agente: [descreva espécies, medidas, equipamentos utilizados, circunstâncias constatadas e eventuais apreensões/embargos].");
+
+    const draft = linhas.join("\n");
+    const el = F("descricao");
+    el.value = el.value.trim() ? `${el.value.trim()}\n\n${draft}` : draft;
+    el.classList.remove("invalid");
+    wiz.dirty = true;
+    limparErrosEtapa();
+    el.focus();
+    toast("Rascunho gerado — revise e complete com os detalhes do local.");
+  });
+
   function atualizarModo(resetArtigo) {
     const modo = F("modo").value;
     const manual = modo === "municipal_manual";
@@ -664,9 +1177,16 @@
     if (resetArtigo && wiz.auto) {
       const art = artigoById(wiz.auto.artigoId);
       const esferaOk = art && ((modo === "federal" && art.esfera === "federal") || (modo === "municipal_ilha" && art.esfera === "municipal"));
-      if (!esferaOk) wiz.auto.artigoId = null;
+      if (!esferaOk) {
+        wiz.auto.artigoId = null;
+        if (wiz.editEnqUid) {
+          const item = (wiz.auto.enquadramentos || []).find((x) => x.uid === wiz.editEnqUid);
+          if (item && item.modo !== modo) wiz.editEnqUid = null;
+        }
+      }
     }
     F("valorBase").classList.remove("invalid");
+    atualizarBotoesEditor();
     renderArtigos();
     configurarCalc();
     recalcular();
@@ -693,14 +1213,17 @@
   });
 
   function selecionarArtigo(id) {
+    wiz.editEnqUid = null;
     wiz.auto.artigoId = id;
     const art = artigoById(id);
     F("valorBase").value = art?.calc.min ?? "";
     F("acrescimo").value = art?.calc.acrescimo ?? "";
     if (!F("quantidade").value) F("quantidade").value = 1;
+    atualizarBotoesEditor();
     renderArtigos();
     configurarCalc();
     recalcular();
+    $("#calc-box")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   function configurarCalc() {
@@ -722,25 +1245,55 @@
     if (c.min != null) { F("valorBase").min = c.min; F("valorBase").max = c.max; }
     $("#calc-nota").hidden = !c.nota;
     $("#calc-nota").textContent = c.nota || "";
+    const guiaNota = $("#calc-guia-nota");
+    if (guiaNota) {
+      guiaNota.textContent = c.tipo !== "faixa_total"
+        ? `Dica: ajuste a quantidade (${c.unidade || "unidade"}) acima e clique em "${wiz.editEnqUid ? "✓ Salvar alteração" : "+ Adicionar artigo ao Auto"}".`
+        : `Dica: confira o valor dentro da faixa legal e clique em "${wiz.editEnqUid ? "✓ Salvar alteração" : "+ Adicionar artigo ao Auto"}".`;
+      guiaNota.hidden = false;
+    }
   }
 
   function recalcular() {
     if (!wiz.auto) return;
     const modo = F("modo").value;
-    let total = 0, memoria = "";
+    let previewTotal = 0, previewMem = "";
     if (modo === "municipal_manual") {
-      total = Number(F("valorManual").value) || 0;
-      memoria = total ? `Valor arbitrado pelo agente conforme ${F("leiMunicipal").value || "lei municipal"}` : "";
+      previewTotal = Number(F("valorManual").value) || 0;
+      previewMem = previewTotal ? `Valor arbitrado pelo agente conforme ${F("leiMunicipal").value || "lei municipal"}` : "";
     } else {
       const art = artigoById(wiz.auto.artigoId);
       if (art) {
         const vb = F("valorBase");
         const vbNum = Number(vb.value);
         vb.classList.toggle("invalid", vb.value !== "" && art.calc.min != null && (vbNum < art.calc.min || vbNum > art.calc.max));
-        ({ total, memoria } = window.calcularMulta(art.calc, {
+        ({ total: previewTotal, memoria: previewMem } = window.calcularMulta(art.calc, {
           quantidade: F("quantidade").value, valorBase: vb.value, acrescimo: F("acrescimo").value
         }));
       }
+    }
+    if ($("#calc-sub-valor")) $("#calc-sub-valor").textContent = brl(previewTotal);
+    if ($("#calc-sub-memoria")) $("#calc-sub-memoria").textContent = previewMem;
+
+    const list = Array.isArray(wiz.auto.enquadramentos) ? wiz.auto.enquadramentos : [];
+    let total = 0, memoria = "";
+    if (list.length > 0) {
+      const mems = [];
+      for (const it of list) {
+        if (wiz.editEnqUid && it.uid === wiz.editEnqUid) {
+          total += previewTotal;
+          if (previewMem) mems.push(`${it.artigo}: ${previewMem}`);
+        } else {
+          total += Number(it.total) || 0;
+          if (it.memoria) mems.push(list.length === 1 ? it.memoria : `${it.artigo}: ${it.memoria}`);
+        }
+      }
+      memoria = list.length > 1
+        ? `Soma de ${list.length} artigos enquadrados`
+        : (mems[0] || "");
+    } else {
+      total = previewTotal;
+      memoria = previewMem;
     }
     wiz.auto.total = Math.round(total * 100) / 100;
     wiz.auto.memoria = memoria;
@@ -877,6 +1430,7 @@
     if (!n || n === "artigoSel") return;
     wiz.dirty = true;
     e.target.classList.remove("invalid");
+    limparErrosEtapa();
     if (n === "municipio") atualizarRegiao();
     else if (n === "documento") validarDocumento(true);
     else if (n === "telefone") e.target.value = maskTel(e.target.value);
@@ -886,6 +1440,7 @@
   });
   form.addEventListener("change", (e) => {
     const n = e.target.name;
+    limparErrosEtapa();
     if (n === "tipoPessoa") { atualizarPessoa(); validarDocumento(true); }
     else if (n === "modo") atualizarModo(true);
     else if (["apreensaoAtivo", "embargoAtivo", "recusa"].includes(n)) toggleTermos();
@@ -918,13 +1473,24 @@
       marcar("documento", !validarDocumento(false), f.tipoPessoa === "PJ" ? "Informe um CNPJ válido." : "Informe um CPF válido.", erros);
       marcar("email", f.email && !F("email").checkValidity(), "E-mail inválido.", erros);
     } else if (n === 3) {
-      if (f.modo === "municipal_manual") {
-        marcar("leiMunicipal", !f.leiMunicipal.trim(), "Informe a lei/código municipal.", erros);
-        marcar("artigoManual", !f.artigoManual.trim(), "Informe o artigo/parágrafo/inciso.", erros);
-      } else if (!wiz.auto.artigoId) erros.push("Selecione o artigo de enquadramento.");
-      if (f.tipoDocumento === "Auto de Infração Ambiental" && !(wiz.auto.total > 0)) erros.push("O valor da multa deve ser maior que zero.");
-      if (f.modo !== "municipal_manual" && !$('[data-calc="valorBase"]').hidden && F("valorBase").classList.contains("invalid")) erros.push("Valor base fora da faixa legal do artigo.");
-      marcar("descricao", f.descricao.trim().length < 20, "Descreva a conduta de forma circunstanciada (mín. 20 caracteres).", erros);
+      confirmarEnquadramentoPendenteSeVazio();
+      const enqs = wiz.auto?.enquadramentos || [];
+      if (!enqs.length) {
+        if (f.modo === "municipal_manual") {
+          marcar("leiMunicipal", !f.leiMunicipal.trim(), "Informe a lei/código municipal.", erros);
+          marcar("artigoManual", !f.artigoManual.trim(), "Informe o artigo/parágrafo/inciso.", erros);
+          if (f.leiMunicipal.trim() && f.artigoManual.trim()) {
+            erros.push("Clique em “+ Adicionar infração municipal ao Auto” (com valor maior que zero).");
+          }
+        } else {
+          erros.push("Selecione e adicione pelo menos um artigo de enquadramento.");
+        }
+      }
+      if (f.tipoDocumento === "Auto de Infração Ambiental" && !(wiz.auto.total > 0)) erros.push("O valor total da multa deve ser maior que zero.");
+      if (f.modo !== "municipal_manual" && !$("#calc-box").hidden && !$('[data-calc="valorBase"]').hidden && F("valorBase").classList.contains("invalid")) {
+        erros.push("Valor base fora da faixa legal do artigo em edição.");
+      }
+      marcar("descricao", f.descricao.trim().length < 20, "Descreva a conduta de forma circunstanciada (mín. 20 caracteres) ou use “Gerar rascunho da descrição”.", erros);
     } else if (n === 4) {
       if (f.apreensaoAtivo && !wiz.auto.itens.some((i) => i.descricao.trim())) erros.push("Inclua ao menos um bem no Termo de Apreensão.");
       if (f.embargoAtivo) marcar("embargoDescricao", !f.embargoDescricao.trim(), "Descreva a área/atividade embargada.", erros);
@@ -941,12 +1507,16 @@
 
   // ---------- Salvar / finalizar ----------
   function coletar() {
+    confirmarEnquadramentoPendenteSeVazio();
     const a = wiz.auto;
     a.f = { ...a.f, ...lerForm() };
     delete a.f.artigoSel;
     a.sig = { agente: sigs.agente.data, autuado: F("recusa").checked ? null : sigs.autuado.data };
     a.regiao = detectaRegiao(a.f.municipio).codigo;
-    if (a.f.modo === "municipal_manual") a.artigoId = null;
+    const enqs = Array.isArray(a.enquadramentos) ? a.enquadramentos : [];
+    a.enquadramentos = enqs;
+    a.artigoId = enqs[0]?.artigoId || null;
+    if (enqs[0]?.modo) a.f.modo = enqs[0].modo;
     recalcular();
     localStorage.setItem("bpa-agente", JSON.stringify({ agentePosto: a.f.agentePosto, agenteNome: a.f.agenteNome, agenteMatricula: a.f.agenteMatricula }));
     return a;
@@ -969,7 +1539,12 @@
   async function finalizar() {
     for (const n of [1, 2, 3, 4]) {
       const erros = validarEtapa(n);
-      if (erros.length) { irEtapa(n); toast(`Etapa ${n}: ${erros[0]}`, true); return; }
+      if (erros.length) {
+        irEtapa(n);
+        mostrarErrosEtapa(erros);
+        toast(`Etapa ${n}: ${erros[0]}`, true);
+        return;
+      }
     }
     const a = await salvar("pendente", { silencioso: true });
     toast(isOnline() ? `Auto ${a.numero} finalizado — pronto para sincronizar.` : `Auto ${a.numero} salvo offline — aguardando sincronização.`);
@@ -1070,7 +1645,7 @@
     gate.hidden = false;
     const mainEl = $("#main");
     if (mainEl) mainEl.inert = true;
-    ["#modal-via", "#modal-confirm", "#modal-conta", "#modal-edit-user"].forEach((sel) => {
+    ["#modal-via", "#modal-confirm", "#modal-conta", "#modal-edit-user", "#modal-guia"].forEach((sel) => {
       const dlg = $(sel);
       if (dlg?.open) dlg.close();
     });
@@ -1802,8 +2377,12 @@
       ["Tipo Pessoa", (a) => a.f.tipoPessoa], ["Autuado", (a) => a.f.nome], ["CPF/CNPJ", (a) => a.f.documento],
       ["Telefone", (a) => a.f.telefone], ["E-mail", (a) => a.f.email],
       ["Modo", (a) => a.f.modo], ["Enquadramento", (a) => artigoTexto(a)],
-      ["Norma", (a) => a.f.modo === "municipal_manual" ? a.f.leiMunicipal : artigoById(a.artigoId)?.norma],
-      ["Valor (R$)", (a) => Number(a.total || 0).toFixed(2).replace(".", ",")], ["Memória de cálculo", (a) => a.memoria],
+      ["Norma", (a) => normalizarEnquadramentos(a).map((e) => e.norma).filter(Boolean).join(" | ")],
+      ["Valor (R$)", (a) => Number(a.total || 0).toFixed(2).replace(".", ",")],
+      ["Memória de cálculo", (a) => {
+        const enqs = normalizarEnquadramentos(a);
+        return enqs.length > 1 ? enqs.map((e) => `${e.artigo}: ${e.memoria}`).join(" | ") : (a.memoria || enqs[0]?.memoria || "");
+      }],
       ["Descrição", (a) => a.f.descricao],
       ["Apreensão", (a) => a.f.apreensaoAtivo ? "Sim" : "Não"],
       ["Bens apreendidos", (a) => a.f.apreensaoAtivo ? a.itens.map((i) => `${i.quantidade} ${i.unidade} ${i.descricao}`).join(" | ") : ""],
@@ -1824,16 +2403,48 @@
   // ======================================================================
   function gerarVia(a) {
     const f = a.f || {};
-    const art = artigoById(a.artigoId);
-    const manual = f.modo === "municipal_manual";
+    const enqs = normalizarEnquadramentos(a);
+    const prim = enqs[0] || null;
+    const art = prim?.artigoId ? artigoById(prim.artigoId) : artigoById(a.artigoId);
+    const manual = (prim?.modo || f.modo) === "municipal_manual";
     const pj = f.tipoPessoa === "PJ";
     const regiao = { ilha: "Grande Ilha de São Luís", interior: "Interior do Maranhão (Fora da Grande Ilha)" }[a.regiao] || "—";
     const ender = [f.logradouro, f.numeroEnd, f.bairro, f.cidadeEnd && `${f.cidadeEnd}/${f.ufEnd || ""}`, f.cep && `CEP ${f.cep}`].filter(Boolean).join(", ");
     const isAI = f.tipoDocumento === "Auto de Infração Ambiental";
     const prazo = addDiasUteis(f.dataHora || Date.now(), 10);
-    const modoLabel = { federal: "Automático — Federal / Estadual (MA)", municipal_ilha: "Automático — Municipal (Grande Ilha)", municipal_manual: "Manual — Infração Municipal (Fora da Grande Ilha)" }[f.modo];
+    const modoLabel = { federal: "Automático — Federal / Estadual (MA)", municipal_ilha: "Automático — Municipal (Grande Ilha)", municipal_manual: "Manual — Infração Municipal (Fora da Grande Ilha)" }[prim?.modo || f.modo];
     const D = (label, val, cls = "") => `<div class="${cls}"><small>${label}</small><span>${esc(val || "—")}</span></div>`;
     const totalItens = (a.itens || []).reduce((s, i) => s + (Number(i.valor) || 0), 0);
+
+    const sec3Html = enqs.length > 1
+      ? `<section class="doc-sec"><h3>3. Dispositivos Legais Infringidos (${enqs.length} artigos)</h3>
+        <table class="doc-enq-table">
+          <thead><tr><th>#</th><th>Artigo / Norma / Fundamento</th><th>Conduta / Memória de cálculo</th><th class="r">Subtotal</th></tr></thead>
+          <tbody>
+            ${enqs.map((e, idx) => `<tr>
+              <td>${idx + 1}</td>
+              <td><b>${esc(e.artigo)}</b><span class="doc-enq-sub">${esc(e.norma || "")}</span>${e.base && e.base !== e.norma ? `<span class="doc-enq-sub">${esc(e.base)}</span>` : ""}</td>
+              <td>${esc(e.resumo || e.titulo || "—")}${e.memoria ? `<span class="doc-enq-sub">Cálculo: ${esc(e.memoria)}</span>` : ""}</td>
+              <td class="r"><b>${brl(e.total)}</b></td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+        <div class="doc-text"><b>Descrição circunstanciada:</b> ${esc(f.descricao || "—")}</div>
+        <div class="doc-valor"><span>${isAI ? `VALOR TOTAL DA MULTA (${enqs.length} artigos)` : "VALOR DE REFERÊNCIA"}</span><b>${brl(a.total)}</b></div>
+      </section>`
+      : `<section class="doc-sec"><h3>3. Dispositivo Legal Infringido</h3>
+        <div class="doc-grid">
+          ${D("Modo de enquadramento", modoLabel, "s2")}
+          ${manual ? D("Lei / Código municipal", prim?.norma || f.leiMunicipal, "s2") : D("Norma", prim?.norma || art?.norma, "s2")}
+          ${manual ? D("Artigo / § / inciso", prim?.artigo || f.artigoManual, "s2") : D("Artigo", prim?.artigo || art?.artigo, "s2")}
+          ${manual ? D("Tipo infracional", prim?.titulo || f.tipoManual, "s2") : D("Fundamento", prim?.base || art?.base, "s2")}
+          ${!manual && (prim?.resumo || art?.resumo) ? D("Conduta tipificada", prim?.resumo || art.resumo, "s4") : ""}
+          ${!manual && art ? D("Faixa legal da multa", window.descreverFaixa(art.calc), "s4") : ""}
+        </div>
+        <div class="doc-text"><b>Descrição circunstanciada:</b> ${esc(f.descricao || "—")}</div>
+        <div class="doc-text"><small>Memória de cálculo: ${esc(prim?.memoria || a.memoria || "—")}</small></div>
+        <div class="doc-valor"><span>${isAI ? "VALOR TOTAL DA MULTA" : "VALOR DE REFERÊNCIA"}</span><b>${brl(a.total)}</b></div>
+      </section>`;
 
     return `<article class="doc">
       ${a.status === "rascunho" ? `<div class="doc-watermark">RASCUNHO — DOCUMENTO SEM VALIDADE OFICIAL</div>` : ""}
@@ -1868,19 +2479,7 @@
         </div>
       </section>
 
-      <section class="doc-sec"><h3>3. Dispositivo Legal Infringido</h3>
-        <div class="doc-grid">
-          ${D("Modo de enquadramento", modoLabel, "s2")}
-          ${manual ? D("Lei / Código municipal", f.leiMunicipal, "s2") : D("Norma", art?.norma, "s2")}
-          ${manual ? D("Artigo / § / inciso", f.artigoManual, "s2") : D("Artigo", art?.artigo, "s2")}
-          ${manual ? D("Tipo infracional", f.tipoManual, "s2") : D("Fundamento", art?.base, "s2")}
-          ${!manual && art ? D("Conduta tipificada", art.resumo, "s4") : ""}
-          ${!manual && art ? D("Faixa legal da multa", window.descreverFaixa(art.calc), "s4") : ""}
-        </div>
-        <div class="doc-text"><b>Descrição circunstanciada:</b> ${esc(f.descricao || "—")}</div>
-        <div class="doc-text"><small>Memória de cálculo: ${esc(a.memoria || "—")}</small></div>
-        <div class="doc-valor"><span>${isAI ? "VALOR TOTAL DA MULTA" : "VALOR DE REFERÊNCIA"}</span><b>${brl(a.total)}</b></div>
-      </section>
+      ${sec3Html}
 
       ${isAI ? `<div class="doc-aviso"><b>PRAZO DE DEFESA — RITO ESTADUAL DO MARANHÃO:</b> o autuado poderá, no prazo de
         <b>10 (dez) dias úteis</b> contados da ciência desta autuação, apresentar defesa ou impugnação dirigida à autoridade
@@ -1984,6 +2583,11 @@
     .doc th, .doc td { border: 1px solid #d1d9d6; padding: 3px 6px; text-align: left; }
     .doc th { background: #f3f4f6; font-size: 7.5pt; text-transform: uppercase; }
     .doc td.r, .doc th.r { text-align: right; }
+    .doc-enq-table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+    .doc-enq-table th, .doc-enq-table td { border: 1px solid #d1d9d6; padding: 4px 6px; text-align: left; vertical-align: top; }
+    .doc-enq-table th { background: #f3f4f6; font-size: 7.2pt; text-transform: uppercase; color: #0f291e; }
+    .doc-enq-table td.r, .doc-enq-table th.r { text-align: right; white-space: nowrap; }
+    .doc-enq-sub { display: block; font-size: 7.5pt; color: #4b5563; margin-top: 2px; }
     .doc-fotos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px 8px; }
     .doc-fotos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border: 1px solid #94a3a0; }
     .doc-sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 8px; }
@@ -2084,15 +2688,18 @@
       rgIe: "12.345.678-9", telefone: "(99) 9 8123-4567", email: "contato@exemplo.com.br",
       cep: "65930-000", logradouro: "Rodovia BR-010", numeroEnd: "S/N", bairro: "Distrito Industrial", cidadeEnd: "Açailândia", ufEnd: "MA",
       modo: "federal", quantidade: "18.5", valorBase: "", acrescimo: "",
-      descricao: "Durante fiscalização de rotina, a guarnição constatou que a empresa autuada mantinha em depósito, para fins comerciais, 18,5 m³ de madeira serrada da espécie Ipê (Handroanthus sp.) desacompanhada do Documento de Origem Florestal (DOF), contrariando o art. 47, §1º, do Decreto nº 6.514/2008.",
+      descricao: "Durante fiscalização de rotina, a guarnição constatou que a empresa autuada mantinha em depósito, para fins comerciais, 18,5 m³ de madeira serrada da espécie Ipê (Handroanthus sp.) desacompanhada do Documento de Origem Florestal (DOF), contrariando o art. 47, §1º, do Decreto nº 6.514/2008, bem como utilizava 01 motosserra Stihl MS 382 sem licença/registro junto ao órgão ambiental competente (art. 57 do Decreto nº 6.514/2008).",
       apreensaoAtivo: true, depositario: "Pátio do Batalhão de Polícia Ambiental — Imperatriz/MA",
       embargoAtivo: true, embargoArea: "0.35", embargoDescricao: "Atividade de beneficiamento de madeira no pátio da serraria até regularização junto à SEMA",
       agentePosto: "2º Sgt PM", agenteNome: "SILVA", agenteMatricula: "123456", recusa: false
     });
-    a.artigoId = "D6514-A47";
+    const enq1 = criarEnquadramentoDeArtigo(artigoById("D6514-A47"), { quantidade: 18.5 });
+    const enq2 = criarEnquadramentoDeArtigo(artigoById("D6514-A57"), { quantidade: 1 });
+    a.enquadramentos = [enq1, enq2];
+    a.artigoId = enq1.artigoId;
     a.regiao = "interior";
-    const r = window.calcularMulta(artigoById("D6514-A47").calc, { quantidade: 18.5 });
-    a.total = r.total; a.memoria = r.memoria;
+    a.total = Math.round((enq1.total + enq2.total) * 100) / 100;
+    a.memoria = "Soma de 2 artigos enquadrados";
     a.itens = [
       { descricao: "Madeira serrada — Ipê (Handroanthus sp.)", quantidade: "18.5", unidade: "m³", valor: "37000" },
       { descricao: "Motosserra Stihl MS 382 sem registro", quantidade: "1", unidade: "unidade", valor: "4500" }
@@ -2148,6 +2755,8 @@
     });
   }
 
+  aplicarModoGuiado(localStorage.getItem(GUIA_KEY) !== "0");
+  renderSituacoes();
   renderNet();
   renderContaUI();
   updateAccessGate();

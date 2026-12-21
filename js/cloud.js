@@ -566,6 +566,14 @@ async function removeAdminInvite(email) {
 
 function summarizeArtigo(auto) {
   const f = auto.f || {};
+  const enqs = Array.isArray(auto.enquadramentos) ? auto.enquadramentos : [];
+  if (enqs.length > 1) {
+    return `${enqs.map((e) => e.artigo || e.titulo).join(" + ")} (${enqs.length} artigos)`.slice(0, 300);
+  }
+  if (enqs.length === 1) {
+    const e = enqs[0];
+    return `${e.artigo || ""} — ${e.titulo || e.norma || ""}`.trim().slice(0, 300);
+  }
   if (f.modo === "municipal_manual") {
     return `${f.artigoManual || ""} — ${f.leiMunicipal || ""}`.trim().slice(0, 300);
   }
@@ -579,6 +587,8 @@ async function uploadAuto(auto) {
   if (!s || !s.auth.currentUser) throw new Error("É necessário entrar com sua conta antes de sincronizar.");
   const u = s.auth.currentUser;
   const f = auto.f || {};
+  const primary = Array.isArray(auto.enquadramentos) && auto.enquadramentos.length ? auto.enquadramentos[0] : null;
+  const modoRaw = primary?.modo || f.modo;
   const fotos = Array.isArray(auto.fotos) ? auto.fotos.slice(0, 4) : [];
   const protocolo = auto.protocolo || `BPA-${new Date().getFullYear()}${String(Date.now()).slice(-8)}`;
   const syncIso = new Date().toISOString();
@@ -612,8 +622,8 @@ async function uploadAuto(auto) {
     bioma: String(f.bioma || "").slice(0, 80),
     autuadoNome: String(f.nome || "").slice(0, 200),
     autuadoDocumento: String(f.documento || "").slice(0, 30),
-    modo: ["federal", "municipal_ilha", "municipal_manual"].includes(f.modo) ? f.modo : "federal",
-    artigoId: String(auto.artigoId || "").slice(0, 40),
+    modo: ["federal", "municipal_ilha", "municipal_manual"].includes(modoRaw) ? modoRaw : "federal",
+    artigoId: String(primary?.artigoId || auto.artigoId || "").slice(0, 40),
     enquadramentoResumo: summarizeArtigo(auto),
     total: safeTotal,
     apreensaoAtivo: Boolean(f.apreensaoAtivo),
