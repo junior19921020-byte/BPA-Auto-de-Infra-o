@@ -1645,7 +1645,7 @@
     gate.hidden = false;
     const mainEl = $("#main");
     if (mainEl) mainEl.inert = true;
-    ["#modal-via", "#modal-confirm", "#modal-conta", "#modal-edit-user", "#modal-guia"].forEach((sel) => {
+    ["#modal-via", "#modal-confirm", "#modal-conta", "#modal-edit-user", "#modal-guia", "#modal-email"].forEach((sel) => {
       const dlg = $(sel);
       if (dlg?.open) dlg.close();
     });
@@ -2638,6 +2638,191 @@
     }, 300);
   });
   window.addEventListener("afterprint", () => { $("#print-root").innerHTML = ""; });
+
+  // ======================================================================
+  // Envio da Via Oficial por E-mail ao Autuado
+  // ======================================================================
+  function montarAssuntoEmail(a) {
+    const tipo = a?.f?.tipoDocumento || "Auto de Infração Ambiental";
+    return `Via Oficial — ${tipo} Nº ${a?.numero || ""} (BPA/PMMA)`;
+  }
+
+  function montarCorpoEmail(a) {
+    const f = a?.f || {};
+    const enqs = normalizarEnquadramentos(a);
+    const isAI = (f.tipoDocumento || "Auto de Infração Ambiental") === "Auto de Infração Ambiental";
+    const prazo = addDiasUteis(f.dataHora || Date.now(), 10).toLocaleDateString("pt-BR");
+    const linhas = [
+      "BATALHÃO DE POLÍCIA AMBIENTAL — PMMA (MARANHÃO)",
+      `Documento: ${f.tipoDocumento || "Auto de Infração Ambiental"} Nº ${a?.numero || ""}`,
+      `Data/Hora: ${fmtDataHora(f.dataHora)}`,
+      `Local: ${f.municipio || "—"}/${f.uf || "MA"}${f.referencia ? ` — ${f.referencia}` : ""}`
+    ];
+    if (f.latitude && f.longitude) {
+      linhas.push(`GPS: ${f.latitude}, ${f.longitude}`);
+    }
+    linhas.push(`Autuado: ${f.nome || "—"}${f.documento ? ` (${f.tipoPessoa === "PJ" ? "CNPJ" : "CPF"} ${f.documento})` : ""}`);
+    linhas.push("");
+    if (enqs.length > 1) {
+      linhas.push(`Enquadramentos (${enqs.length} artigos):`);
+      enqs.forEach((e, idx) => {
+        linhas.push(`${idx + 1}. ${e.artigo}${e.norma ? ` (${e.norma})` : ""} — ${brl(e.total)}`);
+      });
+    } else if (enqs.length === 1) {
+      const e = enqs[0];
+      linhas.push(`Enquadramento: ${e.artigo}${e.norma ? ` — ${e.norma}` : ""}`);
+    }
+    linhas.push(`${isAI ? "Valor total da multa" : "Valor de referência"}: ${brl(a?.total || 0)}`);
+
+    const termos = [];
+    if (f.apreensaoAtivo) termos.push(`Apreensão (${(a?.itens || []).length} item(ns))`);
+    if (f.embargoAtivo) termos.push(`Embargo${f.embargoArea ? ` (${Number(f.embargoArea).toLocaleString("pt-BR")} ha)` : ""}`);
+    if (termos.length) linhas.push(`Termos vinculados: ${termos.join(" · ")}`);
+
+    linhas.push("");
+    linhas.push(`Prazo de defesa: 10 (dez) dias úteis a partir da ciência, conforme IN SEMA nº 01/2024 e Lei Estadual nº 5.405/1992 (estimativa: ${prazo}).`);
+    linhas.push(`Agente autuador: ${f.agentePosto || ""} ${f.agenteNome || ""} (RE ${f.agenteMatricula || "—"})`.trim());
+    if (a?.protocolo) linhas.push(`Protocolo: ${a.protocolo}`);
+    linhas.push("");
+    linhas.push("Obs.: A Via Oficial completa (com brasão, fotos e assinaturas) pode ser consultada no arquivo HTML/PDF em anexo.");
+
+    const txt = linhas.join("\n");
+    return txt.length > 1450 ? txt.slice(0, 1447) + "…" : txt;
+  }
+
+  function criarArquivoViaOficial(a) {
+    const num = a?.numero || "bpa";
+    const markup = $("#via-conteudo").innerHTML;
+    const html = gerarHtmlImprimivel(markup, num);
+    return new File([html], `via-oficial-${num}.html`, { type: "text/html;charset=utf-8" });
+  }
+
+  function abrirModalEmail(a) {
+    if (!a) return;
+    const destEl = $("#email-dest");
+    const assuntoEl = $("#email-assunto");
+    const corpoEl = $("#email-corpo");
+    const avisoEl = $("#email-aviso");
+    const shareBtn = $("#btn-email-share");
+    destEl.value = a.f?.email || "";
+    destEl.classList.remove("invalid");
+    assuntoEl.value = montarAssuntoEmail(a);
+    corpoEl.value = montarCorpoEmail(a);
+    if (!a.f?.email) {
+      avisoEl.textContent = "O e-mail do autuado não foi preenchido na Etapa 2. Digite o endereço abaixo para enviar.";
+      avisoEl.hidden = false;
+    } else {
+      avisoEl.hidden = true;
+    }
+    let canShareFiles = false;
+    try {
+      if (typeof navigator.canShare === "function" && typeof File === "function") {
+        const testFile = new File(["ok"], "via.html", { type: "text/html" });
+        canShareFiles = navigator.canShare({ files: [testFile] });
+      }
+    } catch { canShareFiles = false; }
+    if (shareBtn) shareBtn.hidden = !canShareFiles;
+
+    const dlg = $("#modal-email");
+    if (dlg && !dlg.open) dlg.showModal();
+    if (!destEl.value) destEl.focus();
+  }
+
+  async function validarESalvarEmailDest(a) {
+    const destEl = $("#email-dest");
+    const dest = destEl.value.trim();
+    if (!dest || !destEl.checkValidity()) {
+      destEl.classList.add("invalid");
+      destEl.focus();
+      toast("Informe um endereço de e-mail válido para o autuado.", true);
+      return null;
+    }
+    destEl.classList.remove("invalid");
+    if (a && a.status !== "sincronizado") {
+      if (!a.f) a.f = {};
+      if (a.f.email !== dest) {
+        a.f.email = dest;
+        await DB.put(structuredClone(a));
+        $("#via-conteudo").innerHTML = gerarVia(a);
+        await refreshCache();
+      }
+    }
+    return {
+      dest,
+      assunto: $("#email-assunto").value.trim() || montarAssuntoEmail(a),
+      corpo: $("#email-corpo").value
+    };
+  }
+
+  $("#email-dest")?.addEventListener("input", (e) => e.target.classList.remove("invalid"));
+  $("#btn-email-via")?.addEventListener("click", () => { if (viaAtual) abrirModalEmail(viaAtual); });
+  $("#form-email-via")?.addEventListener("submit", (e) => e.preventDefault());
+
+  $("#btn-email-mailto")?.addEventListener("click", async () => {
+    const dados = await validarESalvarEmailDest(viaAtual);
+    if (!dados) return;
+    const url = `mailto:${encodeURIComponent(dados.dest)}?subject=${encodeURIComponent(dados.assunto)}&body=${encodeURIComponent(dados.corpo)}`;
+    const link = document.createElement("a");
+    link.href = url;
+    link.style.display = "none";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    toast("Abrindo aplicativo de e-mail com os dados do Auto…");
+  });
+
+  $("#btn-email-gmail")?.addEventListener("click", async () => {
+    const dados = await validarESalvarEmailDest(viaAtual);
+    if (!dados) return;
+    const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(dados.dest)}&su=${encodeURIComponent(dados.assunto)}&body=${encodeURIComponent(dados.corpo)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+    toast("Abrindo Gmail Web com o Auto preenchido…");
+  });
+
+  $("#btn-email-share")?.addEventListener("click", async () => {
+    const dados = await validarESalvarEmailDest(viaAtual);
+    if (!dados || !viaAtual) return;
+    try {
+      const file = criarArquivoViaOficial(viaAtual);
+      await navigator.share({
+        title: dados.assunto,
+        text: `Destinatário: ${dados.dest}\n\n${dados.corpo}`,
+        files: [file]
+      });
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        toast("Não foi possível compartilhar o arquivo neste aparelho. Use Baixar Via Oficial.", true);
+      }
+    }
+  });
+
+  $("#btn-email-anexo")?.addEventListener("click", () => {
+    if (!viaAtual) return;
+    const num = viaAtual.numero || "bpa";
+    const markup = $("#via-conteudo").innerHTML;
+    baixar(`via-oficial-${num}.html`, gerarHtmlImprimivel(markup, num), "text/html;charset=utf-8");
+    toast("Via Oficial baixada — anexe o arquivo ao e-mail.");
+  });
+
+  $("#btn-email-copiar")?.addEventListener("click", async () => {
+    const dest = $("#email-dest").value.trim();
+    const assunto = $("#email-assunto").value.trim();
+    const corpo = $("#email-corpo").value;
+    const full = `${dest ? `Para: ${dest}\n` : ""}Assunto: ${assunto}\n\n${corpo}`;
+    try {
+      await navigator.clipboard.writeText(full);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = full;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.append(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    toast("Mensagem copiada! Cole no seu e-mail.");
+  });
 
   // Fallback de light-dismiss para navegadores sem suporte a closedby
   if (!("closedBy" in HTMLDialogElement.prototype)) {

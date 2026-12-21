@@ -760,3 +760,29 @@ body.guia-off [data-guia] { display: none !important; }
 .doc-enq-table td.r, .doc-enq-table th.r { text-align: right; white-space: nowrap; }
 .doc-enq-sub { display: block; font-size: 7.5pt; color: #4b5563; margin-top: 2px; }
 
+/* ---------------- Envio por E-mail (Via Oficial) ---------------- */
+.modal-md { width: min(560px, calc(100vw - 1.25rem)); }
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  margin-bottom: .75rem;
+  padding-bottom: .55rem;
+  border-bottom: 1px solid var(--borda);
+}
+.modal-head h2 { margin: 0; font-size: 1.05rem; color: var(--verde-900); }
+.modal-head form { margin: 0; }
+.btn-email-bar {
+  background: #166534;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, .35);
+}
+.btn-email-bar:hover, .btn-email-bar:focus-visible { background: #15803d; }
+.email-form { gap: .65rem; }
+.email-form textarea { font-family: inherit; font-size: .84rem; line-height: 1.4; }
+.email-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.email-utils { display: flex; flex-wrap: wrap; gap: .45rem; }
+.email-tip { margin: .15rem 0 0; font-size: .78rem; line-height: 1.38; }
+
+
