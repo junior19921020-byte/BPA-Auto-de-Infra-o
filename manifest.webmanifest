@@ -10,7 +10,6 @@
   "background_color": "#f5f7f6",
   "theme_color": "#0f291e",
   "icons": [
-    { "src": "assets/brasao.png", "sizes": "300x292", "type": "image/png", "purpose": "any" },
-    { "src": "assets/brasao.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "assets/brasao.png", "sizes": "300x292", "type": "image/png", "purpose": "any" }
   ]
 }

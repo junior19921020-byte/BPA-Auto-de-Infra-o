@@ -374,8 +374,9 @@ dialog::backdrop { background: rgb(15 41 30 / .6); backdrop-filter: blur(2px); o
 }
 @media (max-width: 639px) {
   .doc { padding: 8mm 5mm; font-size: 9.5pt; }
-  .doc-head { grid-template-columns: 1fr; justify-items: center; gap: 6px; }
-  .doc-head img { width: 72px; height: 70px; }
+  .doc-head { grid-template-columns: 60px 1fr; align-items: center; gap: 10px; }
+  .doc-head img { width: 60px; height: 58px; }
+  .doc-head .inst { text-align: left; }
   .doc-head-spacer { display: none; }
   .doc-grid { grid-template-columns: 1fr 1fr; }
   .doc-grid .s3, .doc-grid .s4 { grid-column: span 2; }
@@ -391,7 +392,9 @@ dialog::backdrop { background: rgb(15 41 30 / .6); backdrop-filter: blur(2px); o
   body > *:not(#print-root) { display: none !important; }
   #print-root { display: block !important; }
   .doc { padding: 0; max-width: none; box-shadow: none; font-size: 9.5pt; }
-  .doc-head { grid-template-columns: 86px 1fr 86px !important; }
+  .doc-head { grid-template-columns: 86px 1fr 86px !important; align-items: center; gap: 12px; }
+  .doc-head img { width: 82px !important; height: 80px !important; }
+  .doc-head .inst { text-align: center !important; }
   .doc-head-spacer { display: block !important; }
   .doc-grid { grid-template-columns: repeat(4, 1fr) !important; }
   .doc-fotos { grid-template-columns: repeat(4, 1fr) !important; }

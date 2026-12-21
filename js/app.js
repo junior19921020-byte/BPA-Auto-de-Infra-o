@@ -82,7 +82,7 @@
   // ======================================================================
   // Brasão oficial (PNG transparente com fallback SVG na tag <img>)
   // ======================================================================
-  const BRASAO = "assets/brasao.png?v=3";
+  const BRASAO = "assets/brasao.png?v=4";
 
   // ======================================================================
   // Municípios / região
@@ -890,7 +890,7 @@
     return `<article class="doc">
       ${a.status === "rascunho" ? `<div class="doc-watermark">RASCUNHO — DOCUMENTO SEM VALIDADE OFICIAL</div>` : ""}
       <header class="doc-head">
-        <img class="doc-brasao" src="${BRASAO}" alt="Brasão do Batalhão de Polícia Ambiental" width="82" height="80" onerror="this.onerror=null;this.src='assets/brasao.svg'">
+        <img class="doc-brasao" src="${BRASAO}" alt="Brasão do Batalhão de Polícia Ambiental" width="82" height="80">
         <div class="inst">
           <div>Estado do Maranhão · Secretaria de Estado da Segurança Pública</div>
           <div>Polícia Militar do Maranhão — PMMA</div>
@@ -1072,7 +1072,17 @@
   });
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (hadController && !reloading) {
+        reloading = true;
+        location.reload();
+      }
+    });
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      reg.update().catch(() => {});
+    }).catch(() => {});
   }
 
   renderNet();
