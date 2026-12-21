@@ -8,10 +8,17 @@ rules_version = '2';
 //     nomeGuerra: string (required, 1..80)
 //     matricula: string (required, 1..40)
 //     unidade: string (required, 1..120)
-//     perfil: string (required, 'agente' on create, immutable for non-admin, <= 20)
-//     ativo: bool (required, true on create, immutable for non-admin)
+//     perfil: string (required, 'agente' | 'admin'; promotion/demotion strictly Master Admin only)
+//     ativo: bool (required, true on create; false = blocked from all operational reads/writes)
 //     criadoEm: timestamp (required, immutable, == request.time on create)
 //     atualizadoEm: timestamp (required, == request.time)
+//
+//   Collection admin_invites (ID: lowercased Google email) ->
+//     email: string (required, immutable, lowercased valid email == doc ID, <= 320)
+//     nota: string (required, 0..120)
+//     criadoPor: string (required, immutable, == Master Admin UID, <= 128)
+//     criadoPorEmail: string (required, immutable, == Master Admin email, <= 320)
+//     criadoEm: timestamp (required, immutable, == request.time)
 //
 //   Collection autos (ID: auto UUID) ->
 //     ownerId: string (required, immutable, == request.auth.uid on create, <= 128)
@@ -38,34 +45,49 @@ rules_version = '2';
 //     agenteNome: string (required, <= 80)
 //     agenteMatricula: string (required, <= 40)
 //     agenteEmail: string (required, immutable, valid email, <= 320)
-//     payloadJson: string (required, 2..400000)
+//     payloadJson: string (required, 2..300000)
 //     criadoEm: timestamp (required, immutable, == request.time on create)
 //     sincronizadoEm: timestamp (required, immutable, == request.time on create)
 //
 //   Subcollection autos/{autoId}/fotos (ID: foto-0..foto-3) ->
 //     ownerId: string (required, immutable, == request.auth.uid and parent auto ownerId, <= 128)
 //     autoId: string (required, immutable, == parent autoId, <= 128)
-//     ordem: int (required, 0..3)
+//     ordem: int (required, 0..3, matches fotoId suffix)
 //     dataUrl: string (required, data:image/ prefix, <= 450000)
 //     criadoEm: timestamp (required, == request.time on create)
 //
-// Access Matrix:
+// Access Matrix (3-Tier RBAC explicitly requested by user):
+//   Master Admin = verified junior19921020@gmail.com
+//   Delegated Admin = active (ativo == true) agente with perfil == 'admin'
+//     (granted strictly by Master Admin or one-time Master-created invite atomically consumed via writeBatch)
+//
+//   admin_invites/{emailKey}:
+//     get: Master Admin or invited user with verified email == emailKey
+//     list: Master Admin only
+//     create: Master Admin only
+//     update: Master Admin only (nota only; email/criadoPor/criadoPorEmail/criadoEm immutable)
+//     delete: Master Admin, or invited user consuming their own invite atomically while creating agentes/{uid} with perfil == 'admin'
 //   agentes/{userId}:
-//     get: owner or admin
-//     list: admin only
-//     create: owner (verified email, perfil == 'agente', ativo == true, uid == userId)
-//     update: owner (cannot change uid, email, criadoEm, perfil, ativo) or admin (cannot change uid, email, criadoEm)
-//     delete: admin only
+//     get: owner (needed to display blocked state) or Admin (Master/Delegated)
+//     list: Admin (Master/Delegated)
+//     create: owner (verified email, ativo == true, perfil == 'agente' OR ('admin' if Master Admin or atomically consuming invite))
+//     update:
+//       - owner (ativo == true): cannot change uid, email, criadoEm, perfil, ativo
+//       - Master Admin: can edit/block/promote/demote any other user (cannot self-demote or self-block)
+//       - Delegated Admin: can edit/block/unblock regular 'agente' only (cannot change perfil, cannot touch self, Master Admin, or other admins)
+//     delete:
+//       - Master Admin: any other user (never self or Master email)
+//       - Delegated Admin: regular 'agente' only (never self, Master email, or other admins)
 //   autos/{autoId}:
-//     get, list: owner (resource.data.ownerId == request.auth.uid) or admin
-//     create: authenticated owner with verified email matching agenteEmail
-//     update: admin only (cannot change ownerId, id, numero, protocolo, agenteEmail, criadoEm, sincronizadoEm)
-//     delete: admin only
+//     get, list: Admin (Master/Delegated) or active registered owner (ativo == true)
+//     create: active registered agent (or Master Admin) with verified email matching agenteEmail
+//     update: Admin (Master/Delegated) only (immutable owner/id/numero/protocolo/agenteEmail/criadoEm/sincronizadoEm)
+//     delete: Admin (Master/Delegated) only
 //   autos/{autoId}/fotos/{fotoId}:
-//     get, list: owner (resource.data.ownerId == request.auth.uid) or admin
-//     create: authenticated owner of existing parent auto
+//     get, list: Admin (Master/Delegated) or active registered owner (ativo == true)
+//     create: active registered agent (or Master Admin) with verified email owning existing parent auto, valid schema & fotoId == 'foto-' + string(ordem)
 //     update: denied
-//     delete: admin only
+//     delete: Admin (Master/Delegated) only
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -74,14 +96,39 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function hasVerifiedEmail() {
+      return isAuthenticated()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isMasterAdmin() {
+      return hasVerifiedEmail()
+        && request.auth.token.email.lower() == 'junior19921020@gmail.com';
+    }
+
+    function isDelegatedAdmin() {
+      return hasVerifiedEmail()
+        && exists(/databases/$(database)/documents/agentes/$(request.auth.uid))
+        && get(/databases/$(database)/documents/agentes/$(request.auth.uid)).data.perfil == 'admin'
+        && get(/databases/$(database)/documents/agentes/$(request.auth.uid)).data.ativo == true;
+    }
+
     function isAdmin() {
-      return isAuthenticated()
-        && request.auth.token.email == 'junior19921020@gmail.com'
-        && request.auth.token.email_verified == true;
+      return isMasterAdmin() || isDelegatedAdmin();
+    }
+
+    function isActiveRegisteredAgent() {
+      return isMasterAdmin() || (
+        hasVerifiedEmail()
+        && exists(/databases/$(database)/documents/agentes/$(request.auth.uid))
+        && get(/databases/$(database)/documents/agentes/$(request.auth.uid)).data.ativo == true
+      );
     }
 
     function hasRequiredFields(fields) {
@@ -100,6 +147,12 @@ service cloud.firestore {
       return email is string
         && email.size() <= 320
         && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isValidLowerEmail(email) {
+      return email is string
+        && email.size() <= 320
+        && email.matches("^[a-z0-9._%+-]+@[a-z0-9.-]+[.][a-z]{2,}$");
     }
 
     function isBoundedString(val, minLen, maxLen) {
@@ -125,6 +178,16 @@ service cloud.firestore {
         && data.ativo is bool
         && data.criadoEm is timestamp
         && data.atualizadoEm is timestamp;
+    }
+
+    function isValidAdminInvite(data) {
+      return hasRequiredFields(['email', 'nota', 'criadoPor', 'criadoPorEmail', 'criadoEm'])
+        && hasOnlyAllowedFields(['email', 'nota', 'criadoPor', 'criadoPorEmail', 'criadoEm'])
+        && isValidLowerEmail(data.email)
+        && isBoundedString(data.nota, 0, 120)
+        && isBoundedString(data.criadoPor, 1, 128)
+        && isValidEmail(data.criadoPorEmail)
+        && data.criadoEm is timestamp;
     }
 
     function isValidAuto(data) {
@@ -170,7 +233,7 @@ service cloud.firestore {
         && isBoundedString(data.agenteNome, 0, 80)
         && isBoundedString(data.agenteMatricula, 0, 40)
         && isValidEmail(data.agenteEmail)
-        && isBoundedString(data.payloadJson, 2, 400000)
+        && isBoundedString(data.payloadJson, 2, 300000)
         && data.criadoEm is timestamp
         && data.sincronizadoEm is timestamp;
     }
@@ -186,33 +249,73 @@ service cloud.firestore {
         && data.criadoEm is timestamp;
     }
 
+    match /admin_invites/{emailKey} {
+      allow get: if isMasterAdmin()
+        || (hasVerifiedEmail() && request.auth.token.email.lower() == emailKey);
+      allow list: if isMasterAdmin();
+      allow create: if isMasterAdmin()
+        && request.resource.data.email == emailKey
+        && request.resource.data.criadoPor == request.auth.uid
+        && request.resource.data.criadoPorEmail == request.auth.token.email
+        && request.resource.data.criadoEm == request.time
+        && isValidAdminInvite(request.resource.data);
+      allow update: if isMasterAdmin()
+        && areImmutableFieldsUnchanged(['email', 'criadoPor', 'criadoPorEmail', 'criadoEm'])
+        && isValidAdminInvite(request.resource.data);
+      allow delete: if isMasterAdmin()
+        || (
+          hasVerifiedEmail()
+          && request.auth.token.email.lower() == emailKey
+          && !exists(/databases/$(database)/documents/agentes/$(request.auth.uid))
+          && existsAfter(/databases/$(database)/documents/agentes/$(request.auth.uid))
+          && getAfter(/databases/$(database)/documents/agentes/$(request.auth.uid)).data.perfil == 'admin'
+        );
+    }
+
     match /agentes/{userId} {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
       allow create: if isOwner(userId)
-        && request.auth.token.email_verified == true
+        && hasVerifiedEmail()
         && request.resource.data.uid == userId
         && request.resource.data.email == request.auth.token.email
-        && request.resource.data.perfil == 'agente'
         && request.resource.data.ativo == true
         && request.resource.data.criadoEm == request.time
         && request.resource.data.atualizadoEm == request.time
+        && (
+          request.resource.data.perfil == 'agente'
+          || (
+            request.resource.data.perfil == 'admin'
+            && (
+              isMasterAdmin()
+              || (
+                exists(/databases/$(database)/documents/admin_invites/$(request.auth.token.email.lower()))
+                && !existsAfter(/databases/$(database)/documents/admin_invites/$(request.auth.token.email.lower()))
+              )
+            )
+          )
+        )
         && isValidAgente(request.resource.data);
-      allow update: if isValidAgente(request.resource.data)
+      allow update: if isAuthenticated()
         && areImmutableFieldsUnchanged(['uid', 'email', 'criadoEm'])
         && request.resource.data.atualizadoEm == request.time
         && (
-          (isOwner(userId) && areImmutableFieldsUnchanged(['perfil', 'ativo']))
-          || isAdmin()
-        );
-      allow delete: if isAdmin();
+          (isOwner(userId) && resource.data.ativo == true && areImmutableFieldsUnchanged(['perfil', 'ativo']))
+          || (isMasterAdmin() && (request.auth.uid != userId || (request.resource.data.perfil == 'admin' && request.resource.data.ativo == true)))
+          || (isDelegatedAdmin() && request.auth.uid != userId && resource.data.perfil == 'agente' && resource.data.email.lower() != 'junior19921020@gmail.com' && areImmutableFieldsUnchanged(['perfil']))
+        )
+        && isValidAgente(request.resource.data);
+      allow delete: if isAuthenticated() && (
+        (isMasterAdmin() && request.auth.uid != userId && resource.data.email.lower() != 'junior19921020@gmail.com')
+        || (isDelegatedAdmin() && request.auth.uid != userId && resource.data.perfil == 'agente' && resource.data.email.lower() != 'junior19921020@gmail.com')
+      );
     }
 
     match /autos/{autoId} {
-      allow get, list: if isAuthenticated()
-        && (resource.data.ownerId == request.auth.uid || isAdmin());
-      allow create: if isAuthenticated()
-        && request.auth.token.email_verified == true
+      allow get, list: if isAdmin()
+        || (isActiveRegisteredAgent() && resource.data.ownerId == request.auth.uid);
+      allow create: if isActiveRegisteredAgent()
+        && hasVerifiedEmail()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.id == autoId
         && request.resource.data.agenteEmail == request.auth.token.email
@@ -226,16 +329,18 @@ service cloud.firestore {
       allow delete: if isAdmin();
 
       match /fotos/{fotoId} {
-        allow get, list: if isAuthenticated()
-          && (resource.data.ownerId == request.auth.uid || isAdmin());
-        allow create: if isAuthenticated()
+        allow get, list: if isAdmin()
+          || (isActiveRegisteredAgent() && resource.data.ownerId == request.auth.uid);
+        allow create: if isActiveRegisteredAgent()
+          && hasVerifiedEmail()
           && fotoId in ['foto-0', 'foto-1', 'foto-2', 'foto-3']
           && request.resource.data.ownerId == request.auth.uid
           && request.resource.data.autoId == autoId
           && exists(/databases/$(database)/documents/autos/$(autoId))
           && get(/databases/$(database)/documents/autos/$(autoId)).data.ownerId == request.auth.uid
           && request.resource.data.criadoEm == request.time
-          && isValidFoto(request.resource.data);
+          && isValidFoto(request.resource.data)
+          && fotoId == 'foto-' + string(request.resource.data.ordem);
         allow update: if false;
         allow delete: if isAdmin();
       }

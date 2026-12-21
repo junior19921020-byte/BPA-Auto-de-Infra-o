@@ -2,7 +2,7 @@
   "entities": {
     "Agente": {
       "title": "Agente Fiscalizador",
-      "description": "Cadastro do policial militar ambiental autenticado no AI-e BPA.",
+      "description": "Cadastro do policial militar ambiental autenticado no AI-e BPA (perfil: 'agente' ou 'admin'; ativo: controla bloqueio de acesso).",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "description": "UID do Firebase Auth (igual ao ID do documento).", "maxLength": 128 },
@@ -11,12 +11,25 @@
         "nomeGuerra": { "type": "string", "description": "Nome de guerra do agente.", "maxLength": 80 },
         "matricula": { "type": "string", "description": "Matrícula / RE do policial militar.", "maxLength": 40 },
         "unidade": { "type": "string", "description": "Unidade policial militar.", "maxLength": 120 },
-        "perfil": { "type": "string", "description": "Papel do usuário (agente).", "maxLength": 20 },
-        "ativo": { "type": "boolean", "description": "Indica se o cadastro está ativo." },
+        "perfil": { "type": "string", "description": "Papel do usuário ('agente' ou 'admin'; promoção somente pelo Admin Mestre).", "maxLength": 20 },
+        "ativo": { "type": "boolean", "description": "Indica se o cadastro está ativo (false = usuário bloqueado)." },
         "criadoEm": { "type": "string", "format": "date-time", "description": "Timestamp de criação (serverTimestamp)." },
         "atualizadoEm": { "type": "string", "format": "date-time", "description": "Timestamp da última atualização (serverTimestamp)." }
       },
       "required": ["uid", "email", "posto", "nomeGuerra", "matricula", "unidade", "perfil", "ativo", "criadoEm", "atualizadoEm"]
+    },
+    "AdminInvite": {
+      "title": "Convite de Administrador",
+      "description": "Pré-autorização de e-mail Google criada exclusivamente pelo Admin Mestre para entrar como Administrador no primeiro cadastro.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "E-mail Google em minúsculas (igual ao ID do documento).", "maxLength": 320 },
+        "nota": { "type": "string", "description": "Observação opcional (ex.: posto/nome ou função).", "maxLength": 120 },
+        "criadoPor": { "type": "string", "description": "UID do Admin Mestre criador.", "maxLength": 128 },
+        "criadoPorEmail": { "type": "string", "description": "E-mail verificado do Admin Mestre criador.", "maxLength": 320 },
+        "criadoEm": { "type": "string", "format": "date-time", "description": "Timestamp de criação (serverTimestamp)." }
+      },
+      "required": ["email", "nota", "criadoPor", "criadoPorEmail", "criadoEm"]
     },
     "AutoInfracao": {
       "title": "Auto de Infração Ambiental",
@@ -47,7 +60,7 @@
         "agenteNome": { "type": "string", "description": "Nome de guerra do agente autuador.", "maxLength": 80 },
         "agenteMatricula": { "type": "string", "description": "Matrícula/RE do agente autuador.", "maxLength": 40 },
         "agenteEmail": { "type": "string", "description": "E-mail verificado do agente que sincronizou.", "maxLength": 320 },
-        "payloadJson": { "type": "string", "description": "Cópia serializada JSON do auto completo (sem array fotos).", "maxLength": 400000 },
+        "payloadJson": { "type": "string", "description": "Cópia serializada JSON do auto completo (sem array fotos).", "maxLength": 300000 },
         "criadoEm": { "type": "string", "format": "date-time", "description": "Timestamp de criação na nuvem (serverTimestamp)." },
         "sincronizadoEm": { "type": "string", "format": "date-time", "description": "Timestamp de sincronização na nuvem (serverTimestamp)." }
       },
@@ -76,7 +89,11 @@
   "firestore": {
     "/agentes/{userId}": {
       "schema": "Agente",
-      "description": "Perfis dos agentes fiscalizadores cadastrados."
+      "description": "Perfis dos agentes fiscalizadores cadastrados e controle de bloqueio/papel."
+    },
+    "/admin_invites/{emailKey}": {
+      "schema": "AdminInvite",
+      "description": "Pré-autorizações de administradores criadas exclusivamente pelo Admin Mestre."
     },
     "/autos/{autoId}": {
       "schema": "AutoInfracao",

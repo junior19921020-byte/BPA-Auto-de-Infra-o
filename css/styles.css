@@ -502,3 +502,48 @@ body.gate-locked .nav-bottom { display: none !important; }
   #net-toggle .net-label { display: none; }
   .kpi strong { font-size: clamp(1.02rem, 4.3vw, 1.3rem); white-space: nowrap; }
 }
+
+/* ---------------- Administração de Usuários ---------------- */
+.nav-bottom.has-admin { grid-template-columns: repeat(5, 1fr); }
+.nav-bottom.has-admin button { font-size: .66rem; }
+.gate-blocked-alert {
+  padding: .75rem .85rem;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #f87171;
+  color: #7f1d1d;
+  font-size: .88rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.admin-master-card { border-left: 4px solid var(--ambar); background: #fffdf7; }
+.invites-list { display: grid; gap: .4rem; }
+.invite-row {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem;
+  padding: .55rem .7rem; border-radius: 9px; border: 1px dashed #f59e0b; background: #fffbeb; font-size: .84rem;
+}
+.invite-row strong { color: #92400e; word-break: break-all; }
+.user-card {
+  background: var(--card); border: 1px solid var(--borda); border-left: 4px solid var(--verde-600);
+  border-radius: var(--radius); padding: .85rem; box-shadow: var(--shadow);
+  display: grid; gap: .6rem;
+}
+.user-card.bloqueado { border-left-color: var(--vermelho); background: #fefafa; }
+.user-card.is-admin { border-left-color: var(--ambar); }
+.user-card.is-master { border-left-color: #92400e; background: #fffdf7; }
+.user-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .4rem; }
+.user-title { font-weight: 800; color: var(--verde-900); font-size: .96rem; }
+.user-meta { display: flex; flex-wrap: wrap; gap: .2rem .85rem; font-size: .82rem; color: var(--muted); }
+.user-meta b { color: var(--texto); font-weight: 600; }
+.user-badges { display: flex; flex-wrap: wrap; gap: .3rem; }
+.badge-master { background: #92400e; color: #fff; }
+.badge-admin { background: var(--ambar); color: #fff; }
+.badge-agente { background: var(--verde-100); color: var(--verde-900); }
+.badge-ativo { background: #dcfce7; color: #166534; }
+.badge-bloqueado { background: #fee2e2; color: #991b1b; }
+.user-actions { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.user-note { font-size: .78rem; color: var(--muted); font-style: italic; }
+@media (min-width: 960px) {
+  .user-card { grid-template-columns: 1fr auto; align-items: center; }
+  .user-actions { justify-content: flex-end; }
+}

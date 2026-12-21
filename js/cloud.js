@@ -31,7 +31,9 @@ function notifyAuth() {
       ready: authReady,
       user: getPublicUser(),
       profile: currentProfile,
+      isMasterAdmin: isMasterAdmin(),
       isAdmin: isAdmin(),
+      isBlocked: isBlocked(),
       registered: isRegistered(),
       cachedSession: getCachedSession(),
       error: initError
@@ -50,12 +52,25 @@ function getPublicUser() {
   };
 }
 
-function isAdmin() {
+function isMasterAdmin() {
   return Boolean(
     currentUser &&
     currentUser.email === ADMIN_EMAIL &&
     currentUser.emailVerified === true
   );
+}
+
+function isAdmin() {
+  return isMasterAdmin() || Boolean(
+    currentUser &&
+    currentUser.emailVerified === true &&
+    currentProfile?.perfil === "admin" &&
+    currentProfile?.ativo === true
+  );
+}
+
+function isBlocked() {
+  return Boolean(currentUser && currentProfile && currentProfile.ativo === false);
 }
 
 function handleFirestoreError(error, operationType, path) {
@@ -92,8 +107,10 @@ function hasCompleteProfile(profile) {
 }
 
 function saveCachedSession(user, profile) {
-  if (!user || !hasCompleteProfile(profile)) return;
+  if (!user || !hasCompleteProfile(profile) || profile.ativo === false) return;
   try {
+    const master = Boolean(user.email === ADMIN_EMAIL && user.emailVerified === true);
+    const admin = master || Boolean(user.emailVerified === true && profile.perfil === "admin" && profile.ativo === true);
     localStorage.setItem(SESSION_KEY, JSON.stringify({
       uid: user.uid,
       email: user.email || profile.email || "",
@@ -101,8 +118,9 @@ function saveCachedSession(user, profile) {
       nomeGuerra: String(profile.nomeGuerra).trim(),
       matricula: String(profile.matricula).trim(),
       unidade: profile.unidade || "Batalhão de Polícia Ambiental",
-      perfil: profile.perfil || "agente",
-      isAdmin: Boolean(user.email === ADMIN_EMAIL && user.emailVerified === true),
+      perfil: master ? "admin" : (profile.perfil || "agente"),
+      isMasterAdmin: master,
+      isAdmin: admin,
       registered: true
     }));
   } catch { /* ignore storage quota errors */ }
@@ -123,7 +141,7 @@ function clearCachedSession() {
 }
 
 function isRegistered() {
-  if (currentUser) return hasCompleteProfile(currentProfile);
+  if (currentUser) return Boolean(hasCompleteProfile(currentProfile) && currentProfile.ativo === true);
   if (!navigator.onLine || initError) return Boolean(getCachedSession()?.registered);
   return false;
 }
@@ -137,10 +155,19 @@ async function loadUserProfile(s, user) {
   try {
     const ref = s.fbStore.doc(s.db, "agentes", user.uid);
     const snap = await s.fbStore.getDoc(ref);
-    if (snap.exists() && hasCompleteProfile(snap.data())) {
-      currentProfile = snap.data();
-      cacheLocalAgente(currentProfile);
-      saveCachedSession(user, currentProfile);
+    if (snap.exists()) {
+      const data = snap.data();
+      if (data.ativo === false) {
+        currentProfile = data;
+        clearCachedSession();
+      } else if (hasCompleteProfile(data)) {
+        currentProfile = data;
+        cacheLocalAgente(currentProfile);
+        saveCachedSession(user, currentProfile);
+      } else {
+        currentProfile = null;
+        clearCachedSession();
+      }
     } else {
       currentProfile = null;
       clearCachedSession();
@@ -336,16 +363,40 @@ async function saveProfile({ posto, nomeGuerra, matricula, unidade }) {
       });
       currentProfile = { ...snap.data(), ...clean };
     } else {
+      let perfilInicial = "agente";
+      let inviteRefToConsume = null;
+      if (isMasterAdmin()) {
+        perfilInicial = "admin";
+      } else {
+        try {
+          const inviteKey = String(u.email || "").trim().toLowerCase();
+          if (inviteKey) {
+            const candidateRef = s.fbStore.doc(s.db, "admin_invites", inviteKey);
+            const invSnap = await s.fbStore.getDoc(candidateRef);
+            if (invSnap.exists()) {
+              perfilInicial = "admin";
+              inviteRefToConsume = candidateRef;
+            }
+          }
+        } catch { /* fallback to agente */ }
+      }
       const payload = {
         uid: u.uid,
         email: u.email,
         ...clean,
-        perfil: "agente",
+        perfil: perfilInicial,
         ativo: true,
         criadoEm: s.fbStore.serverTimestamp(),
         atualizadoEm: s.fbStore.serverTimestamp()
       };
-      await s.fbStore.setDoc(ref, payload);
+      if (inviteRefToConsume) {
+        const batch = s.fbStore.writeBatch(s.db);
+        batch.set(ref, payload);
+        batch.delete(inviteRefToConsume);
+        await batch.commit();
+      } else {
+        await s.fbStore.setDoc(ref, payload);
+      }
       currentProfile = { ...payload };
     }
     cacheLocalAgente(currentProfile);
@@ -369,6 +420,147 @@ async function listAgentes() {
       .sort((a, b) => String(a.nomeGuerra || "").localeCompare(String(b.nomeGuerra || ""), "pt-BR"));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, "agentes");
+  }
+}
+
+async function updateAgenteByAdmin(targetUid, { posto, nomeGuerra, matricula, unidade, ativo }) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isAdmin()) {
+    throw new Error("Acesso restrito a administradores.");
+  }
+  const clean = {
+    posto: (String(posto || "").trim() || "Sd PM").slice(0, 40),
+    nomeGuerra: String(nomeGuerra || "").trim().slice(0, 80),
+    matricula: String(matricula || "").trim().slice(0, 40),
+    unidade: (String(unidade || "").trim() || "Batalhão de Polícia Ambiental").slice(0, 120),
+    ativo: Boolean(ativo),
+    atualizadoEm: s.fbStore.serverTimestamp()
+  };
+  if (!clean.nomeGuerra || !clean.matricula) {
+    throw new Error("Informe o nome de guerra e a matrícula/RE.");
+  }
+  const path = `agentes/${targetUid}`;
+  try {
+    await s.fbStore.updateDoc(s.fbStore.doc(s.db, "agentes", targetUid), clean);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+async function setAgenteAtivo(targetUid, ativo) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isAdmin()) {
+    throw new Error("Acesso restrito a administradores.");
+  }
+  const path = `agentes/${targetUid}`;
+  try {
+    await s.fbStore.updateDoc(s.fbStore.doc(s.db, "agentes", targetUid), {
+      ativo: Boolean(ativo),
+      atualizadoEm: s.fbStore.serverTimestamp()
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+async function setAgentePerfil(targetUid, perfil, targetEmail = "") {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isMasterAdmin()) {
+    throw new Error("Somente o Admin Mestre pode adicionar ou remover administradores.");
+  }
+  if (!["agente", "admin"].includes(perfil)) throw new Error("Perfil inválido.");
+  const path = `agentes/${targetUid}`;
+  try {
+    await s.fbStore.updateDoc(s.fbStore.doc(s.db, "agentes", targetUid), {
+      perfil,
+      atualizadoEm: s.fbStore.serverTimestamp()
+    });
+    if (perfil === "agente" && targetEmail) {
+      const key = String(targetEmail).trim().toLowerCase();
+      if (key) {
+        await s.fbStore.deleteDoc(s.fbStore.doc(s.db, "admin_invites", key)).catch(() => {});
+      }
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+async function deleteAgente(targetUid, targetEmail = "") {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isAdmin()) {
+    throw new Error("Acesso restrito a administradores.");
+  }
+  const path = `agentes/${targetUid}`;
+  try {
+    await s.fbStore.deleteDoc(s.fbStore.doc(s.db, "agentes", targetUid));
+    if (isMasterAdmin() && targetEmail) {
+      const key = String(targetEmail).trim().toLowerCase();
+      if (key) {
+        await s.fbStore.deleteDoc(s.fbStore.doc(s.db, "admin_invites", key)).catch(() => {});
+      }
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+async function listAdminInvites() {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isMasterAdmin()) return [];
+  try {
+    const snap = await s.fbStore.getDocs(
+      s.fbStore.query(s.fbStore.collection(s.db, "admin_invites"), s.fbStore.limit(100))
+    );
+    return snap.docs
+      .map((d) => d.data())
+      .sort((a, b) => String(a.email || "").localeCompare(String(b.email || ""), "pt-BR"));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, "admin_invites");
+  }
+}
+
+async function addAdminInvite(email, nota = "") {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isMasterAdmin()) {
+    throw new Error("Somente o Admin Mestre pode adicionar administradores.");
+  }
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(cleanEmail) || cleanEmail.length > 320) {
+    throw new Error("Informe um e-mail Google válido.");
+  }
+  const cleanNota = String(nota || "").trim().slice(0, 120);
+  const path = `admin_invites/${cleanEmail}`;
+  const ref = s.fbStore.doc(s.db, "admin_invites", cleanEmail);
+  try {
+    const existing = await s.fbStore.getDoc(ref);
+    if (existing.exists()) {
+      await s.fbStore.updateDoc(ref, { nota: cleanNota });
+    } else {
+      await s.fbStore.setDoc(ref, {
+        email: cleanEmail,
+        nota: cleanNota,
+        criadoPor: s.auth.currentUser.uid,
+        criadoPorEmail: s.auth.currentUser.email,
+        criadoEm: s.fbStore.serverTimestamp()
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+async function removeAdminInvite(email) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isMasterAdmin()) {
+    throw new Error("Somente o Admin Mestre pode remover convites de administrador.");
+  }
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const path = `admin_invites/${cleanEmail}`;
+  try {
+    await s.fbStore.deleteDoc(s.fbStore.doc(s.db, "admin_invites", cleanEmail));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
 
@@ -400,14 +592,16 @@ async function uploadAuto(auto) {
   clone.fotosCount = fotos.length;
 
   const payloadJson = JSON.stringify(clone);
-  if (payloadJson.length > 395000) {
-    throw new Error("Os dados deste auto excedem o limite máximo de envio (400 KB sem fotos).");
+  if (payloadJson.length > 295000) {
+    throw new Error("Os dados deste auto excedem o limite máximo de envio (300 KB sem fotos).");
   }
+  const safeNumero = String(auto.numero || "AUTO").trim().slice(0, 40) || "AUTO";
+  const safeTotal = Math.min(1000000000, Math.max(0, Number(auto.total) || 0));
 
   const autoDoc = {
     ownerId: u.uid,
     id: String(auto.id).slice(0, 128),
-    numero: String(auto.numero || "").slice(0, 40),
+    numero: safeNumero,
     protocolo: String(protocolo).slice(0, 60),
     status: "sincronizado",
     tipoDocumento: String(f.tipoDocumento || "Auto de Infração Ambiental").slice(0, 60),
@@ -421,7 +615,7 @@ async function uploadAuto(auto) {
     modo: ["federal", "municipal_ilha", "municipal_manual"].includes(f.modo) ? f.modo : "federal",
     artigoId: String(auto.artigoId || "").slice(0, 40),
     enquadramentoResumo: summarizeArtigo(auto),
-    total: Math.max(0, Number(auto.total) || 0),
+    total: safeTotal,
     apreensaoAtivo: Boolean(f.apreensaoAtivo),
     embargoAtivo: Boolean(f.embargoAtivo),
     fotosCount: fotos.length,
@@ -532,11 +726,14 @@ async function loadAutoFotos(autoId, ownerId) {
 }
 
 window.Cloud = {
+  ADMIN_EMAIL,
   isReady: () => authReady,
   getError: () => initError,
   getUser: getPublicUser,
   getProfile: () => currentProfile,
+  isMasterAdmin,
   isAdmin,
+  isBlocked,
   isRegistered,
   getCachedSession,
   ensureInit,
@@ -544,6 +741,13 @@ window.Cloud = {
   signOut,
   saveProfile,
   listAgentes,
+  updateAgenteByAdmin,
+  setAgenteAtivo,
+  setAgentePerfil,
+  deleteAgente,
+  listAdminInvites,
+  addAdminInvite,
+  removeAdminInvite,
   uploadAuto,
   pullAutos,
   loadAutoFotos

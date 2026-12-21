@@ -189,6 +189,10 @@
     if (!$(`[data-view="${view}"]`)) {
       return navigate("painel", null, { updateHash });
     }
+    if (view === "admin" && !isCurrentUserAdmin()) {
+      toast("Acesso restrito a administradores.", true);
+      return navigate("painel", null, { updateHash });
+    }
     currentRoute = view;
     $$(".view").forEach((v) => (v.hidden = v.dataset.view !== view));
     $$("[data-route]").forEach((a) => { if (a.dataset.route === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
@@ -201,6 +205,7 @@
     if (view === "painel") await renderPainel();
     else if (view === "legislacao") renderLegislacao();
     else if (view === "sync") await renderSync();
+    else if (view === "admin") await renderAdmin();
     else if (view === "novo") {
       if (name === "editar" && param) {
         if (!wiz.auto || wiz.auto.id !== param) {
@@ -876,7 +881,7 @@
     gate.hidden = false;
     const mainEl = $("#main");
     if (mainEl) mainEl.inert = true;
-    ["#modal-via", "#modal-confirm", "#modal-conta"].forEach((sel) => {
+    ["#modal-via", "#modal-confirm", "#modal-conta", "#modal-edit-user"].forEach((sel) => {
       const dlg = $(sel);
       if (dlg?.open) dlg.close();
     });
@@ -884,6 +889,10 @@
     const boxLoading = $("#gate-loading");
     const boxLogin = $("#gate-login");
     const boxCad = $("#gate-cadastro");
+    const boxBloq = $("#gate-bloqueado");
+    const blocked = Boolean(cloud?.isBlocked?.());
+    if (boxBloq) boxBloq.hidden = true;
+
     if (!ready) {
       if (boxLoading) boxLoading.hidden = false;
       if (boxLogin) boxLogin.hidden = true;
@@ -901,6 +910,17 @@
       return;
     }
 
+    if (blocked) {
+      if (boxLoading) boxLoading.hidden = true;
+      if (boxLogin) boxLogin.hidden = true;
+      if (boxCad) boxCad.hidden = true;
+      if (boxBloq) boxBloq.hidden = false;
+      const prof = cloud?.getProfile?.();
+      if ($("#gate-bloq-nome")) $("#gate-bloq-nome").textContent = prof?.nomeGuerra ? `${prof.posto} ${prof.nomeGuerra}` : (user.displayName || "Agente");
+      if ($("#gate-bloq-email")) $("#gate-bloq-email").textContent = user.email || "";
+      return;
+    }
+
     // Autenticado, mas cadastro funcional ainda incompleto
     if (boxLoading) boxLoading.hidden = true;
     if (boxLogin) boxLogin.hidden = true;
@@ -909,8 +929,9 @@
     if ($("#gate-user-email")) $("#gate-user-email").textContent = user.email || "";
     const badge = $("#gate-role-badge");
     if (badge) {
-      badge.textContent = admin ? "Admin / Comando" : "Agente";
-      badge.classList.toggle("admin", admin);
+      const master = Boolean(cloud?.isMasterAdmin?.());
+      badge.textContent = master ? "Admin Mestre" : (admin ? "Administrador" : "Agente");
+      badge.classList.toggle("admin", master || admin);
     }
     const localAg = JSON.parse(localStorage.getItem("bpa-agente") || "{}");
     if ($("#gatePosto") && !$("#gatePosto").value) $("#gatePosto").value = localAg.agentePosto || "Sd PM";
@@ -919,15 +940,36 @@
     if ($("#gateUnidade") && !$("#gateUnidade").value) $("#gateUnidade").value = localAg.unidade || "Batalhão de Polícia Ambiental";
   }
 
+  function isCurrentUserAdmin() {
+    const cloud = window.Cloud;
+    const user = cloud?.getUser?.() || null;
+    if (user) return Boolean(cloud?.isAdmin?.());
+    const cached = cloud?.getCachedSession?.() || readFallbackCachedSession();
+    return Boolean(cached?.isAdmin || cached?.isMasterAdmin);
+  }
+
+  function isCurrentUserMaster() {
+    const cloud = window.Cloud;
+    const user = cloud?.getUser?.() || null;
+    if (user) return Boolean(cloud?.isMasterAdmin?.());
+    const cached = cloud?.getCachedSession?.() || readFallbackCachedSession();
+    return Boolean(cached?.isMasterAdmin);
+  }
+
   function renderContaUI() {
     const cloud = window.Cloud;
     const user = cloud?.getUser?.() || null;
     const profile = cloud?.getProfile?.() || null;
     const cached = cloud?.getCachedSession?.() || readFallbackCachedSession();
     const offlineAgente = !user && cached ? cached : null;
-    const admin = Boolean(cloud?.isAdmin?.()) || Boolean(offlineAgente?.isAdmin);
+    const master = isCurrentUserMaster();
+    const admin = isCurrentUserAdmin();
     const btnConta = $("#btn-conta");
     const labelConta = $("#conta-label");
+
+    if ($("#nav-admin-desktop")) $("#nav-admin-desktop").hidden = !admin;
+    if ($("#nav-admin-mobile")) $("#nav-admin-mobile").hidden = !admin;
+    $("#nav-bottom")?.classList.toggle("has-admin", admin);
 
     if (btnConta && labelConta) {
       btnConta.classList.toggle("signed-in", Boolean(user || offlineAgente));
@@ -952,7 +994,8 @@
         const who = profile?.nomeGuerra
           ? `${profile.posto || ""} ${profile.nomeGuerra} (RE ${profile.matricula})`
           : (user.displayName || user.email);
-        syncTit.textContent = admin ? `Conectado (Comando/Admin): ${who}` : `Conectado: ${who}`;
+        const roleTxt = master ? "Admin Mestre" : (admin ? "Administrador" : "Agente");
+        syncTit.textContent = `Conectado (${roleTxt}): ${who}`;
         syncDesc.textContent = profile?.nomeGuerra
           ? `Conta ${user.email} · Sincronização na nuvem habilitada.`
           : `Conta ${user.email} · Complete seu cadastro funcional para vincular automaticamente seus autos.`;
@@ -980,17 +1023,14 @@
       if ($("#conta-user-email")) $("#conta-user-email").textContent = user.email;
       const badge = $("#conta-role-badge");
       if (badge) {
-        badge.textContent = admin ? "Admin / Comando" : "Agente";
+        badge.textContent = master ? "Admin Mestre" : (admin ? "Administrador" : "Agente");
         badge.classList.toggle("admin", admin);
       }
       if ($("#contaPosto")) $("#contaPosto").value = profile?.posto || localAg.agentePosto || "Sd PM";
       if ($("#contaNome")) $("#contaNome").value = profile?.nomeGuerra || localAg.agenteNome || "";
       if ($("#contaMatricula")) $("#contaMatricula").value = profile?.matricula || localAg.agenteMatricula || "";
       if ($("#contaUnidade")) $("#contaUnidade").value = profile?.unidade || localAg.unidade || "Batalhão de Polícia Ambiental";
-      if ($("#admin-agentes-box")) {
-        $("#admin-agentes-box").hidden = !admin;
-        if (admin && $("#modal-conta")?.open) carregarAgentesAdmin();
-      }
+      if ($("#admin-agentes-box")) $("#admin-agentes-box").hidden = !admin;
     } else if ($("#admin-agentes-box")) {
       $("#admin-agentes-box").hidden = true;
     }
@@ -1018,26 +1058,282 @@
     if (dlg && !dlg.open) dlg.showModal();
   }
 
-  async function carregarAgentesAdmin() {
-    const lista = $("#admin-agentes-lista");
-    if (!lista || !window.Cloud?.isAdmin?.()) return;
-    lista.innerHTML = `<small class="muted">Carregando agentes…</small>`;
+  // ======================================================================
+  // Painel de Administração (3 níveis: Admin Mestre > Admin > Agente)
+  // ======================================================================
+  let cacheAdminUsers = [];
+  let cacheAdminInvites = [];
+
+  async function renderAdmin() {
+    const cloud = window.Cloud;
+    const master = isCurrentUserMaster();
+    const roleInfo = $("#admin-role-info");
+    if (roleInfo) {
+      roleInfo.textContent = master
+        ? "Admin Mestre — você pode editar, bloquear, excluir usuários e adicionar/remover administradores."
+        : "Administrador — você pode editar, bloquear e excluir agentes fiscalizadores.";
+    }
+    if ($("#admin-master-card")) $("#admin-master-card").hidden = !master;
+
+    const listEl = $("#admin-users-list");
+    if (!isOnline() || !cloud?.getUser?.()) {
+      cacheAdminUsers = [];
+      if (listEl) listEl.innerHTML = `<div class="vazio">Conecte-se à internet com sua conta de administrador para gerenciar os usuários.</div>`;
+      return;
+    }
+
+    if (listEl) listEl.innerHTML = `<div class="vazio">Carregando usuários…</div>`;
     try {
-      const agentes = await window.Cloud.listAgentes();
-      lista.innerHTML = agentes.length
-        ? agentes.map((ag) => `
-          <div class="agente-row">
-            <div>
-              <strong>${esc(ag.posto)} ${esc(ag.nomeGuerra)}</strong><br>
-              <span>RE ${esc(ag.matricula)} · ${esc(ag.unidade)}</span>
-            </div>
-            <span>${esc(ag.email)}</span>
-          </div>`).join("")
-        : `<small class="muted">Nenhum agente cadastrado ainda.</small>`;
+      const [users, invites] = await Promise.all([
+        cloud.listAgentes(),
+        master ? cloud.listAdminInvites() : Promise.resolve([])
+      ]);
+      cacheAdminUsers = users || [];
+      cacheAdminInvites = invites || [];
+
+      $("#adm-kpi-total").textContent = cacheAdminUsers.length;
+      $("#adm-kpi-ativos").textContent = cacheAdminUsers.filter((u) => u.ativo !== false).length;
+      $("#adm-kpi-bloqueados").textContent = cacheAdminUsers.filter((u) => u.ativo === false).length;
+      $("#adm-kpi-admins").textContent = cacheAdminUsers.filter((u) => u.perfil === "admin" || u.email === cloud.ADMIN_EMAIL).length;
+
+      renderAdminInvites();
+      filtrarUsuariosAdmin();
     } catch (err) {
-      lista.innerHTML = `<small class="field-msg err">${esc(err.message || "Falha ao listar agentes.")}</small>`;
+      if (listEl) listEl.innerHTML = `<div class="vazio">${esc(err.message || "Falha ao carregar usuários.")}</div>`;
     }
   }
+
+  function renderAdminInvites() {
+    const wrap = $("#admin-invites-wrap");
+    const list = $("#admin-invites-list");
+    if (!wrap || !list) return;
+    if (!isCurrentUserMaster() || !cacheAdminInvites.length) {
+      wrap.hidden = true;
+      list.innerHTML = "";
+      return;
+    }
+    wrap.hidden = false;
+    list.innerHTML = cacheAdminInvites.map((inv) => `
+      <div class="invite-row">
+        <div>
+          <strong>${esc(inv.email)}</strong>
+          ${inv.nota ? `<br><small class="muted">${esc(inv.nota)}</small>` : ""}
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-adm-act="rm-invite" data-email="${esc(inv.email)}">Remover convite</button>
+      </div>`).join("");
+  }
+
+  function filtrarUsuariosAdmin() {
+    const listEl = $("#admin-users-list");
+    if (!listEl) return;
+    const q = norm($("#adm-busca")?.value || "");
+    const f = $("#adm-filtro")?.value || "";
+    const masterEmail = window.Cloud?.ADMIN_EMAIL || "junior19921020@gmail.com";
+    const myUid = window.Cloud?.getUser?.()?.uid || "";
+    const iAmMaster = isCurrentUserMaster();
+
+    const filtered = cacheAdminUsers.filter((u) => {
+      const isMasterUser = u.email === masterEmail;
+      const isAdmUser = isMasterUser || u.perfil === "admin";
+      if (f === "ativos" && u.ativo === false) return false;
+      if (f === "bloqueados" && u.ativo !== false) return false;
+      if (f === "admins" && !isAdmUser) return false;
+      if (f === "agentes" && isAdmUser) return false;
+      if (!q) return true;
+      return norm([u.posto, u.nomeGuerra, u.matricula, u.unidade, u.email].join(" ")).includes(q);
+    });
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="vazio">${cacheAdminUsers.length ? "Nenhum usuário corresponde ao filtro." : "Nenhum agente cadastrado ainda."}</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map((u) => {
+      const isMasterUser = u.email === masterEmail;
+      const isAdmUser = isMasterUser || u.perfil === "admin";
+      const isSelf = u.uid === myUid;
+      const ativo = u.ativo !== false;
+
+      const canEdit = iAmMaster || (!isSelf && !isAdmUser && !isMasterUser);
+      const canBlock = !isSelf && !isMasterUser && (iAmMaster || !isAdmUser);
+      const canDelete = !isSelf && !isMasterUser && (iAmMaster || !isAdmUser);
+      const canToggleAdmin = iAmMaster && !isSelf && !isMasterUser;
+
+      const cardCls = ["user-card"];
+      if (!ativo) cardCls.push("bloqueado");
+      if (isMasterUser) cardCls.push("is-master");
+      else if (isAdmUser) cardCls.push("is-admin");
+
+      return `<article class="${cardCls.join(" ")}">
+        <div>
+          <div class="user-head">
+            <span class="user-title">${esc(u.posto)} ${esc(u.nomeGuerra)}</span>
+            <div class="user-badges">
+              <span class="status ${isMasterUser ? "badge-master" : (isAdmUser ? "badge-admin" : "badge-agente")}">
+                ${isMasterUser ? "Admin Mestre" : (isAdmUser ? "Administrador" : "Agente")}
+              </span>
+              <span class="status ${ativo ? "badge-ativo" : "badge-bloqueado"}">
+                ${ativo ? "Ativo" : "Bloqueado"}
+              </span>
+              ${isSelf ? `<span class="status st-rascunho">Você</span>` : ""}
+            </div>
+          </div>
+          <div class="user-meta" style="margin-top:.25rem;">
+            <span>RE: <b>${esc(u.matricula)}</b></span>
+            <span>${esc(u.unidade)}</span>
+            <span>${esc(u.email)}</span>
+          </div>
+        </div>
+        <div class="user-actions">
+          ${canEdit ? `<button type="button" class="btn btn-ghost btn-sm" data-adm-act="edit" data-uid="${esc(u.uid)}">✎ Editar</button>` : ""}
+          ${canBlock ? `<button type="button" class="btn ${ativo ? "btn-ghost" : "btn-primary"} btn-sm" data-adm-act="${ativo ? "block" : "unblock"}" data-uid="${esc(u.uid)}">${ativo ? "🚫 Bloquear" : "✔ Desbloquear"}</button>` : ""}
+          ${canToggleAdmin ? `<button type="button" class="btn btn-amber btn-sm" data-adm-act="${isAdmUser ? "demote" : "promote"}" data-uid="${esc(u.uid)}">${isAdmUser ? "⬇ Rebaixar" : "⭐ Tornar Admin"}</button>` : ""}
+          ${canDelete ? `<button type="button" class="btn btn-ghost btn-sm" data-adm-act="delete" data-uid="${esc(u.uid)}">🗑 Excluir</button>` : ""}
+          ${!canBlock && !canDelete && !canToggleAdmin && !iAmMaster && isAdmUser && !isSelf ? `<span class="user-note">Somente Admin Mestre altera admins</span>` : ""}
+        </div>
+      </article>`;
+    }).join("");
+  }
+
+  function abrirModalEditarUsuario(u) {
+    if (!u) return;
+    $("#editUserUid").value = u.uid;
+    $("#edit-user-email").textContent = u.email;
+    $("#editUserPosto").value = u.posto || "Sd PM";
+    $("#editUserNome").value = u.nomeGuerra || "";
+    $("#editUserMatricula").value = u.matricula || "";
+    $("#editUserUnidade").value = u.unidade || "Batalhão de Polícia Ambiental";
+    $("#editUserAtivo").checked = u.ativo !== false;
+    const isSelfMaster = u.uid === window.Cloud?.getUser?.()?.uid && isCurrentUserMaster();
+    $("#editUserAtivo").disabled = isSelfMaster;
+    const dlg = $("#modal-edit-user");
+    if (dlg && !dlg.open) dlg.showModal();
+  }
+
+  $("#adm-busca")?.addEventListener("input", filtrarUsuariosAdmin);
+  $("#adm-filtro")?.addEventListener("change", filtrarUsuariosAdmin);
+  $("#btn-admin-refresh")?.addEventListener("click", renderAdmin);
+  $("#btn-ir-admin")?.addEventListener("click", () => {
+    $("#modal-conta")?.close();
+    navigate("admin");
+  });
+  $("#btn-cancel-edit-user")?.addEventListener("click", () => $("#modal-edit-user")?.close());
+
+  $("#form-edit-user")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const uidTarget = $("#editUserUid").value;
+    const btn = $("#btn-save-edit-user");
+    btn.disabled = true;
+    try {
+      await window.Cloud.updateAgenteByAdmin(uidTarget, {
+        posto: $("#editUserPosto").value,
+        nomeGuerra: $("#editUserNome").value,
+        matricula: $("#editUserMatricula").value,
+        unidade: $("#editUserUnidade").value,
+        ativo: $("#editUserAtivo").checked
+      });
+      toast("Dados do agente atualizados.");
+      $("#modal-edit-user")?.close();
+      await renderAdmin();
+    } catch (err) {
+      toast(err.message || "Falha ao atualizar usuário.", true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("#form-add-admin")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!isCurrentUserMaster()) {
+      toast("Somente o Admin Mestre pode adicionar administradores.", true);
+      return;
+    }
+    const email = ($("#adm-invite-email").value || "").trim().toLowerCase();
+    const nota = ($("#adm-invite-nota").value || "").trim();
+    const btn = $("#btn-add-admin");
+    btn.disabled = true;
+    try {
+      const existing = cacheAdminUsers.find((u) => String(u.email || "").toLowerCase() === email);
+      if (existing) {
+        if (existing.perfil === "admin" || email === window.Cloud.ADMIN_EMAIL) {
+          toast("Este usuário já é Administrador.");
+        } else {
+          await window.Cloud.setAgentePerfil(existing.uid, "admin", existing.email);
+          toast(`${existing.posto} ${existing.nomeGuerra} promovido a Administrador!`);
+        }
+      } else {
+        await window.Cloud.addAdminInvite(email, nota);
+        toast("Pré-autorização de Administrador registrada.");
+      }
+      $("#form-add-admin").reset();
+      await renderAdmin();
+    } catch (err) {
+      toast(err.message || "Falha ao adicionar administrador.", true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-adm-act]");
+    if (!b) return;
+    const act = b.dataset.admAct;
+    if (act === "rm-invite") {
+      try {
+        await window.Cloud.removeAdminInvite(b.dataset.email);
+        toast("Pré-autorização removida.");
+        await renderAdmin();
+      } catch (err) {
+        toast(err.message || "Falha ao remover convite.", true);
+      }
+      return;
+    }
+
+    const u = cacheAdminUsers.find((x) => x.uid === b.dataset.uid);
+    if (!u) return;
+
+    if (act === "edit") {
+      abrirModalEditarUsuario(u);
+    } else if (act === "block" || act === "unblock") {
+      try {
+        await window.Cloud.setAgenteAtivo(u.uid, act === "unblock");
+        toast(act === "block" ? `${u.posto} ${u.nomeGuerra} bloqueado.` : `${u.posto} ${u.nomeGuerra} desbloqueado.`);
+        await renderAdmin();
+      } catch (err) {
+        toast(err.message || "Falha ao alterar status.", true);
+      }
+    } else if (act === "promote" || act === "demote") {
+      try {
+        await window.Cloud.setAgentePerfil(u.uid, act === "promote" ? "admin" : "agente", u.email);
+        toast(act === "promote" ? `${u.posto} ${u.nomeGuerra} agora é Administrador.` : `${u.posto} ${u.nomeGuerra} rebaixado para Agente.`);
+        await renderAdmin();
+      } catch (err) {
+        toast(err.message || "Falha ao alterar perfil.", true);
+      }
+    } else if (act === "delete") {
+      const dlg = $("#modal-confirm");
+      const titleEl = $("#confirm-title");
+      const prevTitle = titleEl.textContent;
+      titleEl.textContent = "Excluir cadastro do usuário?";
+      $("#confirm-msg").innerHTML = `O cadastro de <b>${esc(u.posto)} ${esc(u.nomeGuerra)}</b> (${esc(u.email)}) será removido da lista.<br><small class="muted">Dica: para impedir permanentemente que o policial volte a entrar, prefira <b>Bloquear</b>.</small>`;
+      dlg.returnValue = "";
+      dlg.showModal();
+      dlg.addEventListener("close", async function h() {
+        dlg.removeEventListener("close", h);
+        titleEl.textContent = prevTitle;
+        if (dlg.returnValue === "ok") {
+          try {
+            await window.Cloud.deleteAgente(u.uid, u.email);
+            toast("Cadastro excluído.");
+            await renderAdmin();
+          } catch (err) {
+            toast(err.message || "Falha ao excluir usuário.", true);
+          }
+        }
+        dlg.returnValue = "";
+      });
+    }
+  });
 
   $("#gate-btn-google")?.addEventListener("click", async () => {
     if (!navigator.onLine) {
@@ -1055,7 +1351,9 @@
       const res = await window.Cloud.signIn();
       if (res.ok) {
         updateAccessGate();
-        toast(res.registered ? "Acesso liberado!" : "Conta conectada — conclua seu cadastro funcional para acessar.");
+        toast(window.Cloud.isBlocked()
+          ? "Este cadastro encontra-se bloqueado."
+          : (res.registered ? "Acesso liberado!" : "Conta conectada — conclua seu cadastro funcional para acessar."));
       } else {
         showGateFallback(res);
         toast(res.message || "Não foi possível entrar.", true);
@@ -1090,20 +1388,22 @@
     }
   });
 
-  $("#gate-btn-logout")?.addEventListener("click", async () => {
+  const handleGateLogout = async () => {
     try {
       await window.Cloud?.signOut?.();
       $("#form-gate-agente")?.reset();
+      appUnlockedOnce = false;
       toast("Sessão encerrada.");
       updateAccessGate();
     } catch (err) {
       toast("Erro ao sair: " + (err.message || err), true);
     }
-  });
+  };
+  $("#gate-btn-logout")?.addEventListener("click", handleGateLogout);
+  $("#gate-btn-logout-bloq")?.addEventListener("click", handleGateLogout);
 
   $("#btn-conta")?.addEventListener("click", abrirModalConta);
   $("#btn-sync-conta")?.addEventListener("click", abrirModalConta);
-  $("#btn-refresh-agentes")?.addEventListener("click", carregarAgentesAdmin);
 
   $("#btn-google-signin")?.addEventListener("click", async () => {
     if (!isOnline()) {
@@ -1172,6 +1472,7 @@
     renderContaUI();
     updateAccessGate();
     if (isAccessUnlocked() && currentRoute === "sync") renderSync();
+    if (isAccessUnlocked() && currentRoute === "admin" && isCurrentUserAdmin()) renderAdmin();
   });
 
   // ======================================================================
