@@ -1,16 +1,16 @@
 /* Service Worker — cache do app shell para operação offline em campo. */
-const CACHE = "bpa-aie-v12";
+const CACHE = "bpa-aie-v13";
 const SHELL = [
   "./",
   "./index.html",
   "./baixar.html",
-  "./css/styles.css?v=12",
+  "./css/styles.css?v=13",
   "./js/municipios.js",
   "./js/legislation.js?v=7",
   "./js/db.js",
   "./js/firebase-config.js",
   "./js/cloud.js?v=12",
-  "./js/app.js?v=12",
+  "./js/app.js?v=13",
   "./manifest.webmanifest",
   "./assets/brasao.png?v=5",
   "./assets/brasao.png",
@@ -52,7 +52,8 @@ self.addEventListener("fetch", (e) => {
   if (
     NO_CACHE_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith("." + h)) ||
     url.hostname.endsWith(".firebaseapp.com") ||
-    url.pathname.startsWith("/__/auth/")
+    url.pathname.startsWith("/__/auth/") ||
+    url.pathname.startsWith("/api/")
   ) {
     return;
   }

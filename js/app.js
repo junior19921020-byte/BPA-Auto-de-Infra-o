@@ -373,6 +373,8 @@
     sigs.agente.set(auto.sig?.agente || null);
     sigs.autuado.set(auto.sig?.autuado || null);
     $("#gps-info").textContent = auto.f.gpsPrecisao ? `Precisão ±${auto.f.gpsPrecisao} m` : "";
+    mostrarAlertaGps("");
+    atualizarLinkMapa();
 
     if (wiz.pendingArtigo) {
       const art = artigoById(wiz.pendingArtigo);
@@ -434,22 +436,204 @@
     return r;
   }
 
-  $("#btn-gps").addEventListener("click", () => {
+  function parseCoord(v) {
+    const s = String(v ?? "").trim().replace(",", ".");
+    if (!s) return NaN;
+    return Number(s);
+  }
+
+  function mostrarAlertaGps(msg, isErr = false) {
+    const el = $("#gps-alert");
+    if (!el) return;
+    if (!msg) {
+      el.hidden = true;
+      el.textContent = "";
+      el.classList.remove("err");
+      return;
+    }
+    el.textContent = msg;
+    el.classList.toggle("err", isErr);
+    el.hidden = false;
+  }
+
+  function atualizarLinkMapa() {
+    const link = $("#gps-map-link");
+    if (!link) return;
+    const lat = parseCoord(F("latitude").value);
+    const lng = parseCoord(F("longitude").value);
+    if (isFinite(lat) && isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      link.href = `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+      link.hidden = false;
+    } else {
+      link.hidden = true;
+    }
+  }
+
+  function capturarPosicaoPrecisa() {
+    return new Promise((resolve, reject) => {
+      if (!window.isSecureContext && location.hostname !== "localhost") {
+        reject(Object.assign(new Error("A captura de GPS exige conexão segura (HTTPS)."), { code: 0 }));
+        return;
+      }
+      if (!("geolocation" in navigator)) {
+        reject(Object.assign(new Error("GPS indisponível neste dispositivo. Preencha manualmente."), { code: 0 }));
+        return;
+      }
+
+      let best = null;
+      let done = false;
+      let watchId = null;
+      let refineTimer = null;
+
+      const finish = (pos) => {
+        if (done) return;
+        done = true;
+        clearTimeout(refineTimer);
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        resolve(pos);
+      };
+
+      const fail = (err) => {
+        if (done) return;
+        if (best) { finish(best); return; }
+        done = true;
+        clearTimeout(refineTimer);
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        if (err && (err.code === 2 || err.code === 3)) {
+          // Tentativa única de fallback com menor exigência de satélite
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: false,
+            timeout: 10000,
+            maximumAge: 60000
+          });
+          return;
+        }
+        reject(err);
+      };
+
+      watchId = navigator.geolocation.watchPosition((pos) => {
+        if (!best || pos.coords.accuracy < best.coords.accuracy) {
+          best = pos;
+        }
+        const info = $("#gps-info");
+        if (info) {
+          info.textContent = `Refinando sinal… ±${Math.round(best.coords.accuracy)} m`;
+        }
+        if (best.coords.accuracy <= 25) {
+          finish(best);
+        } else if (!refineTimer) {
+          refineTimer = setTimeout(() => finish(best), 5500);
+        }
+      }, fail, {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0
+      });
+    });
+  }
+
+  async function identificarLocalPorCoordenadas(lat, lng) {
+    mostrarAlertaGps("");
+    if (!isOnline()) {
+      mostrarAlertaGps("Coordenadas capturadas em modo offline. Selecione o município manualmente (a identificação automática de endereço requer internet).");
+      return;
+    }
+
     const info = $("#gps-info");
-    if (!("geolocation" in navigator)) { toast("GPS indisponível neste dispositivo. Preencha manualmente.", true); return; }
-    info.textContent = "Obtendo posição…";
-    navigator.geolocation.getCurrentPosition((pos) => {
+    const baseInfo = info?.textContent || "";
+    if (info) info.textContent = `${baseInfo ? baseInfo + " · " : ""}Identificando endereço…`;
+
+    try {
+      const resp = await fetch(`/api/reverse-geocode?lat=${encodeURIComponent(lat.toFixed(6))}&lng=${encodeURIComponent(lng.toFixed(6))}`);
+      const data = await resp.json().catch(() => ({}));
+      if (info) info.textContent = baseInfo;
+      if (!resp.ok) {
+        mostrarAlertaGps(data?.error || "Não foi possível identificar o endereço automaticamente.", true);
+        return;
+      }
+
+      if (data.uf) {
+        F("uf").value = String(data.uf).toUpperCase().slice(0, 2);
+      }
+
+      const munRaw = String(data.municipio || "").trim();
+      const munKey = norm(munRaw);
+      const isMA = MUN_MAP.has(munKey) && (!data.uf || String(data.uf).toUpperCase() === "MA");
+      if (isMA) {
+        F("municipio").value = MUN_MAP.get(munKey);
+        F("municipio").classList.remove("invalid");
+        atualizarRegiao();
+      } else if (munRaw) {
+        F("municipio").value = munRaw;
+        atualizarRegiao();
+        mostrarAlertaGps(`Ponto localizado em ${munRaw}${data.uf ? "/" + data.uf : ""} (fora da lista do Maranhão). Confira as coordenadas ou selecione o município manualmente.`);
+      }
+
+      const refVal = String(data.referencia || data.formattedAddress || "").trim();
+      if (refVal) {
+        F("referencia").value = refVal;
+      }
+
+      wiz.dirty = true;
+      if (isMA) {
+        toast(`Localização identificada: ${F("municipio").value}/${F("uf").value}.`);
+      }
+    } catch {
+      if (info) info.textContent = baseInfo;
+      mostrarAlertaGps("Sem resposta do serviço de endereço. As coordenadas foram mantidas — selecione o município manualmente.", true);
+    }
+  }
+
+  $("#btn-gps").addEventListener("click", async () => {
+    const info = $("#gps-info");
+    const btn = $("#btn-gps");
+    mostrarAlertaGps("");
+    btn.disabled = true;
+    info.textContent = "Obtendo posição GPS…";
+    try {
+      const pos = await capturarPosicaoPrecisa();
       const { latitude, longitude, accuracy } = pos.coords;
       F("latitude").value = latitude.toFixed(6);
       F("longitude").value = longitude.toFixed(6);
+      F("latitude").classList.remove("invalid");
+      F("longitude").classList.remove("invalid");
       wiz.auto.f.gpsPrecisao = Math.round(accuracy);
       info.textContent = `Precisão ±${Math.round(accuracy)} m · ${toDMS(latitude, true)} ${toDMS(longitude, false)}`;
+      atualizarLinkMapa();
       wiz.dirty = true;
-      toast("Coordenadas capturadas.");
-    }, (err) => {
+      await identificarLocalPorCoordenadas(latitude, longitude);
+    } catch (err) {
       info.textContent = "";
-      toast(err.code === 1 ? "Permissão de localização negada. Preencha manualmente." : "Não foi possível obter o GPS. Preencha manualmente.", true);
-    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+      const msg = err?.code === 1
+        ? "Permissão de localização negada. Libere o GPS no navegador ou preencha manualmente."
+        : (err?.message || "Não foi possível obter o GPS. Preencha manualmente.");
+      mostrarAlertaGps(msg, true);
+      toast(msg, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("#btn-geo-lookup")?.addEventListener("click", async () => {
+    const lat = parseCoord(F("latitude").value);
+    const lng = parseCoord(F("longitude").value);
+    if (!isFinite(lat) || !isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      mostrarAlertaGps("Informe latitude (-90 a 90) e longitude (-180 a 180) válidas antes de identificar o local.", true);
+      return;
+    }
+    F("latitude").value = lat.toFixed(6);
+    F("longitude").value = lng.toFixed(6);
+    F("latitude").classList.remove("invalid");
+    F("longitude").classList.remove("invalid");
+    $("#gps-info").textContent = `${toDMS(lat, true)} ${toDMS(lng, false)}`;
+    atualizarLinkMapa();
+    const btn = $("#btn-geo-lookup");
+    btn.disabled = true;
+    try {
+      await identificarLocalPorCoordenadas(lat, lng);
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   // ---------- Etapa 2: pessoa ----------
@@ -697,6 +881,7 @@
     else if (n === "documento") validarDocumento(true);
     else if (n === "telefone") e.target.value = maskTel(e.target.value);
     else if (n === "cep") e.target.value = maskCEP(e.target.value);
+    else if (n === "latitude" || n === "longitude") atualizarLinkMapa();
     else if (["quantidade", "valorBase", "acrescimo", "valorManual", "leiMunicipal"].includes(n)) recalcular();
   });
   form.addEventListener("change", (e) => {
@@ -704,7 +889,11 @@
     if (n === "tipoPessoa") { atualizarPessoa(); validarDocumento(true); }
     else if (n === "modo") atualizarModo(true);
     else if (["apreensaoAtivo", "embargoAtivo", "recusa"].includes(n)) toggleTermos();
-    else if (n === "municipio") {
+    else if (n === "latitude" || n === "longitude") {
+      const c = parseCoord(e.target.value);
+      if (isFinite(c)) e.target.value = c.toFixed(6);
+      atualizarLinkMapa();
+    } else if (n === "municipio") {
       const r = atualizarRegiao();
       if (r.valido) e.target.value = r.nome; // normaliza grafia
     }
@@ -721,7 +910,7 @@
     if (n === 1) {
       marcar("dataHora", !f.dataHora, "Informe a data/hora da lavratura.", erros);
       marcar("municipio", !detectaRegiao(f.municipio).valido, "Selecione um município válido do Maranhão.", erros);
-      const lat = Number(f.latitude), lon = Number(f.longitude);
+      const lat = parseCoord(f.latitude), lon = parseCoord(f.longitude);
       marcar("latitude", f.latitude && (!isFinite(lat) || lat < -90 || lat > 90), "Latitude inválida.", erros);
       marcar("longitude", f.longitude && (!isFinite(lon) || lon < -180 || lon > 180), "Longitude inválida.", erros);
     } else if (n === 2) {

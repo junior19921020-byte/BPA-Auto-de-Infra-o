@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=12">
+  <link rel="stylesheet" href="css/styles.css?v=13">
 </head>
 <body class="gate-locked">
   <!-- ================= PORTÃO DE ACESSO (LOGIN + CADASTRO OBRIGATÓRIO) ================= -->
@@ -241,9 +241,16 @@
               <input name="longitude" inputmode="decimal" placeholder="-44.302778">
             </label>
             <div class="col-4 gps-box">
-              <button type="button" class="btn btn-amber" id="btn-gps">📍 Capturar GPS</button>
-              <small id="gps-info" class="muted"></small>
+              <div class="gps-actions">
+                <button type="button" class="btn btn-amber" id="btn-gps">📍 Capturar GPS</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-geo-lookup" title="Identificar município e endereço pelas coordenadas informadas">🔍 Identificar local</button>
+              </div>
+              <div class="gps-meta">
+                <small id="gps-info" class="muted"></small>
+                <a id="gps-map-link" class="gps-map-link" href="#" target="_blank" rel="noopener noreferrer" hidden>🗺 Ver no mapa</a>
+              </div>
             </div>
+            <div id="gps-alert" class="col-12 gps-alert" role="alert" hidden></div>
             <label class="col-8">Endereço / Ponto de referência
               <input name="referencia" placeholder="Ex.: Estrada da Raposa, km 4, próximo ao igarapé">
             </label>
@@ -737,6 +744,6 @@
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
   <script type="module" src="js/cloud.js?v=12"></script>
-  <script src="js/app.js?v=12"></script>
+  <script src="js/app.js?v=13"></script>
 </body>
 </html>

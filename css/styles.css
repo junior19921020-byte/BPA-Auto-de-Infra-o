@@ -547,3 +547,19 @@ body.gate-locked .nav-bottom { display: none !important; }
   .user-card { grid-template-columns: 1fr auto; align-items: center; }
   .user-actions { justify-content: flex-end; }
 }
+
+/* ---------------- GPS e Identificação de Local ---------------- */
+.gps-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.gps-meta { display: flex; flex-wrap: wrap; gap: .35rem .7rem; align-items: center; margin-top: .25rem; }
+.gps-map-link { font-size: .8rem; font-weight: 600; color: var(--verde-800); text-decoration: none; }
+.gps-map-link:hover { text-decoration: underline; }
+.gps-alert {
+  padding: .6rem .75rem;
+  border-radius: 9px;
+  background: var(--ambar-100);
+  border: 1px solid #f59e0b;
+  color: #78350f;
+  font-size: .84rem;
+  font-weight: 600;
+}
+.gps-alert.err { background: #fef2f2; border-color: #f87171; color: #7f1d1d; }
