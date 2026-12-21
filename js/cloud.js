@@ -735,12 +735,23 @@ async function loadAutoFotos(autoId, ownerId) {
   }
 }
 
+async function getIdToken() {
+  const s = await ensureInit();
+  if (!s || !s.auth?.currentUser) return "";
+  try {
+    return await s.auth.currentUser.getIdToken();
+  } catch {
+    return "";
+  }
+}
+
 window.Cloud = {
   ADMIN_EMAIL,
   isReady: () => authReady,
   getError: () => initError,
   getUser: getPublicUser,
   getProfile: () => currentProfile,
+  getIdToken,
   isMasterAdmin,
   isAdmin,
   isBlocked,

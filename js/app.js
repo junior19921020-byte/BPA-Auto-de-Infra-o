@@ -2690,11 +2690,24 @@
     return txt.length > 1450 ? txt.slice(0, 1447) + "…" : txt;
   }
 
-  function criarArquivoViaOficial(a) {
-    const num = a?.numero || "bpa";
-    const markup = $("#via-conteudo").innerHTML;
-    const html = gerarHtmlImprimivel(markup, num);
-    return new File([html], `via-oficial-${num}.html`, { type: "text/html;charset=utf-8" });
+  function prepararAutoParaPdf(a) {
+    const clone = structuredClone(a);
+    clone.enquadramentos = structuredClone(normalizarEnquadramentos(a));
+    return clone;
+  }
+
+  function mostrarStatusEmail(msg, isErr = false) {
+    const box = $("#email-status");
+    if (!box) return;
+    if (!msg) {
+      box.hidden = true;
+      box.textContent = "";
+      box.classList.remove("err");
+      return;
+    }
+    box.textContent = msg;
+    box.classList.toggle("err", isErr);
+    box.hidden = false;
   }
 
   function abrirModalEmail(a) {
@@ -2703,25 +2716,35 @@
     const assuntoEl = $("#email-assunto");
     const corpoEl = $("#email-corpo");
     const avisoEl = $("#email-aviso");
-    const shareBtn = $("#btn-email-share");
+    const pdfNameEl = $("#email-pdf-name");
+    const sendBtn = $("#btn-email-send");
+    const safeNum = String(a.numero || "bpa").replace(/[^A-Za-z0-9_-]/g, "") || "bpa";
+
     destEl.value = a.f?.email || "";
     destEl.classList.remove("invalid");
     assuntoEl.value = montarAssuntoEmail(a);
     corpoEl.value = montarCorpoEmail(a);
-    if (!a.f?.email) {
+    if (pdfNameEl) pdfNameEl.textContent = `via-oficial-${safeNum}.pdf`;
+    if (sendBtn) {
+      sendBtn.disabled = false;
+      sendBtn.textContent = "✉️ Enviar PDF agora";
+    }
+
+    if (!isOnline()) {
+      avisoEl.textContent = "Você está offline. Conecte-se à internet para enviar o PDF por e-mail.";
+      avisoEl.hidden = false;
+    } else if (!a.f?.email) {
       avisoEl.textContent = "O e-mail do autuado não foi preenchido na Etapa 2. Digite o endereço abaixo para enviar.";
       avisoEl.hidden = false;
     } else {
       avisoEl.hidden = true;
     }
-    let canShareFiles = false;
-    try {
-      if (typeof navigator.canShare === "function" && typeof File === "function") {
-        const testFile = new File(["ok"], "via.html", { type: "text/html" });
-        canShareFiles = navigator.canShare({ files: [testFile] });
-      }
-    } catch { canShareFiles = false; }
-    if (shareBtn) shareBtn.hidden = !canShareFiles;
+
+    if (a.ultimoEmailEnviado?.to && a.ultimoEmailEnviado?.sentAt) {
+      mostrarStatusEmail(`Último envio: ${a.ultimoEmailEnviado.to} em ${fmtDataHora(a.ultimoEmailEnviado.sentAt)}.`);
+    } else {
+      mostrarStatusEmail("");
+    }
 
     const dlg = $("#modal-email");
     if (dlg && !dlg.open) dlg.showModal();
@@ -2734,6 +2757,7 @@
     if (!dest || !destEl.checkValidity()) {
       destEl.classList.add("invalid");
       destEl.focus();
+      mostrarStatusEmail("Informe um endereço de e-mail válido para o destinatário.", true);
       toast("Informe um endereço de e-mail válido para o autuado.", true);
       return null;
     }
@@ -2754,74 +2778,103 @@
     };
   }
 
-  $("#email-dest")?.addEventListener("input", (e) => e.target.classList.remove("invalid"));
+  $("#email-dest")?.addEventListener("input", (e) => {
+    e.target.classList.remove("invalid");
+    mostrarStatusEmail("");
+  });
   $("#btn-email-via")?.addEventListener("click", () => { if (viaAtual) abrirModalEmail(viaAtual); });
-  $("#form-email-via")?.addEventListener("submit", (e) => e.preventDefault());
 
-  $("#btn-email-mailto")?.addEventListener("click", async () => {
-    const dados = await validarESalvarEmailDest(viaAtual);
-    if (!dados) return;
-    const url = `mailto:${encodeURIComponent(dados.dest)}?subject=${encodeURIComponent(dados.assunto)}&body=${encodeURIComponent(dados.corpo)}`;
-    const link = document.createElement("a");
-    link.href = url;
-    link.style.display = "none";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    toast("Abrindo aplicativo de e-mail com os dados do Auto…");
-  });
-
-  $("#btn-email-gmail")?.addEventListener("click", async () => {
-    const dados = await validarESalvarEmailDest(viaAtual);
-    if (!dados) return;
-    const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(dados.dest)}&su=${encodeURIComponent(dados.assunto)}&body=${encodeURIComponent(dados.corpo)}`;
-    window.open(url, "_blank", "noopener,noreferrer");
-    toast("Abrindo Gmail Web com o Auto preenchido…");
-  });
-
-  $("#btn-email-share")?.addEventListener("click", async () => {
-    const dados = await validarESalvarEmailDest(viaAtual);
-    if (!dados || !viaAtual) return;
-    try {
-      const file = criarArquivoViaOficial(viaAtual);
-      await navigator.share({
-        title: dados.assunto,
-        text: `Destinatário: ${dados.dest}\n\n${dados.corpo}`,
-        files: [file]
-      });
-    } catch (err) {
-      if (err?.name !== "AbortError") {
-        toast("Não foi possível compartilhar o arquivo neste aparelho. Use Baixar Via Oficial.", true);
-      }
-    }
-  });
-
-  $("#btn-email-anexo")?.addEventListener("click", () => {
+  $("#form-email-via")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
     if (!viaAtual) return;
-    const num = viaAtual.numero || "bpa";
-    const markup = $("#via-conteudo").innerHTML;
-    baixar(`via-oficial-${num}.html`, gerarHtmlImprimivel(markup, num), "text/html;charset=utf-8");
-    toast("Via Oficial baixada — anexe o arquivo ao e-mail.");
+    if (!isOnline()) {
+      mostrarStatusEmail("Você está offline. Conecte-se à internet para enviar o PDF por e-mail.", true);
+      toast("Sem internet para enviar o e-mail.", true);
+      return;
+    }
+    const dados = await validarESalvarEmailDest(viaAtual);
+    if (!dados) return;
+
+    const sendBtn = $("#btn-email-send");
+    const dlBtn = $("#btn-email-pdf-dl");
+    mostrarStatusEmail("");
+    if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = "⏳ Gerando e enviando PDF…"; }
+    if (dlBtn) dlBtn.disabled = true;
+
+    try {
+      const token = await window.Cloud?.getIdToken?.();
+      if (!token) {
+        throw new Error("Entre com sua conta Google conectado à internet para enviar o PDF por e-mail.");
+      }
+      const resp = await fetch("/api/send-auto-email", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          to: dados.dest,
+          subject: dados.assunto,
+          message: dados.corpo,
+          auto: prepararAutoParaPdf(viaAtual)
+        })
+      });
+      const resJson = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(resJson?.error || "Falha ao enviar o PDF por e-mail.");
+      }
+      viaAtual.ultimoEmailEnviado = { to: resJson.to || dados.dest, sentAt: resJson.sentAt || new Date().toISOString() };
+      try {
+        const existe = await DB.get(viaAtual.id);
+        if (existe) {
+          existe.ultimoEmailEnviado = viaAtual.ultimoEmailEnviado;
+          await DB.put(existe);
+        }
+      } catch { /* ignore */ }
+      mostrarStatusEmail(`✔ PDF ${resJson.filename || "via-oficial.pdf"} enviado para ${resJson.to || dados.dest} em ${fmtDataHora(viaAtual.ultimoEmailEnviado.sentAt)}.`);
+      toast(`PDF enviado com sucesso para ${resJson.to || dados.dest}!`);
+    } catch (err) {
+      const msg = err?.message || "Erro ao enviar o PDF por e-mail.";
+      mostrarStatusEmail(msg, true);
+      toast(msg, true);
+    } finally {
+      if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = "✉️ Enviar PDF agora"; }
+      if (dlBtn) dlBtn.disabled = false;
+    }
   });
 
-  $("#btn-email-copiar")?.addEventListener("click", async () => {
-    const dest = $("#email-dest").value.trim();
-    const assunto = $("#email-assunto").value.trim();
-    const corpo = $("#email-corpo").value;
-    const full = `${dest ? `Para: ${dest}\n` : ""}Assunto: ${assunto}\n\n${corpo}`;
-    try {
-      await navigator.clipboard.writeText(full);
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = full;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.append(ta);
-      ta.select();
-      document.execCommand("copy");
-      ta.remove();
+  $("#btn-email-pdf-dl")?.addEventListener("click", async () => {
+    if (!viaAtual) return;
+    if (!isOnline()) {
+      mostrarStatusEmail("Conecte-se à internet para gerar o PDF oficial (ou use Imprimir / Salvar PDF).", true);
+      return;
     }
-    toast("Mensagem copiada! Cole no seu e-mail.");
+    const dlBtn = $("#btn-email-pdf-dl");
+    if (dlBtn) { dlBtn.disabled = true; dlBtn.textContent = "⏳ Gerando PDF…"; }
+    try {
+      const resp = await fetch("/api/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ auto: prepararAutoParaPdf(viaAtual) })
+      });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData?.error || "Falha ao gerar o PDF oficial.");
+      }
+      const blob = await resp.blob();
+      const safeNum = String(viaAtual.numero || "bpa").replace(/[^A-Za-z0-9_-]/g, "") || "bpa";
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement("a"), { href: url, download: `via-oficial-${safeNum}.pdf` });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast("PDF oficial baixado.");
+    } catch (err) {
+      const msg = err?.message || "Erro ao gerar o PDF.";
+      mostrarStatusEmail(msg, true);
+      toast(msg, true);
+    } finally {
+      if (dlBtn) { dlBtn.disabled = false; dlBtn.textContent = "📥 Baixar PDF"; }
+    }
   });
 
   // Fallback de light-dismiss para navegadores sem suporte a closedby

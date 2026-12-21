@@ -3,6 +3,8 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const nodemailer = require("nodemailer");
+const { generateAutoPdfBuffer } = require("./lib/pdf-via");
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.K_SERVICE ? "0.0.0.0" : "127.0.0.1";
@@ -13,6 +15,18 @@ try {
 } catch (err) {
   if (err?.code !== "ENOENT") throw err;
 }
+
+let FIREBASE_WEB_API_KEY = (process.env.FIREBASE_WEB_API_KEY || "").trim();
+if (!FIREBASE_WEB_API_KEY) {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "firebase-applet-config.json"), "utf8"));
+    FIREBASE_WEB_API_KEY = String(cfg?.apiKey || "").trim();
+  } catch { /* fallback handled at verify time */ }
+}
+
+const emailRateMap = new Map(); // uid -> [timestamps]
+const EMAIL_RATE_MAX = 20;
+const EMAIL_RATE_WINDOW_MS = 10 * 60 * 1000;
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -38,6 +52,8 @@ const BLOCKED_FILES = new Set([
   "firebase-blueprint.json",
   "firebase-applet-config.json"
 ]);
+
+const BLOCKED_DIRS = new Set(["lib", "node_modules"]);
 
 function sendJson(res, status, data, cacheControl = "no-store") {
   res.writeHead(status, {
@@ -182,6 +198,224 @@ async function handleReverseGeocode(res, searchParams) {
   }
 }
 
+function escapeHtml(str) {
+  return String(str ?? "").replace(/[&<>"']/g, (m) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[m]));
+}
+
+function readJsonBody(req, maxBytes = 6 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    let failed = false;
+    req.on("data", (chunk) => {
+      if (failed) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        failed = true;
+        reject({ status: 413, error: "Arquivo/dados muito grandes para envio (limite 6 MB)." });
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (failed) return;
+      try {
+        const raw = Buffer.concat(chunks).toString("utf8");
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        reject({ status: 400, error: "Corpo da requisição inválido." });
+      }
+    });
+    req.on("error", () => {
+      if (!failed) reject({ status: 400, error: "Erro ao ler os dados da requisição." });
+    });
+  });
+}
+
+async function verifyOfficerToken(req) {
+  const authHeader = String(req.headers.authorization || "");
+  const m = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!m || !FIREBASE_WEB_API_KEY) return null;
+  const idToken = m[1].trim();
+  if (!idToken || idToken.length > 4096) return null;
+
+  try {
+    const resp = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_WEB_API_KEY)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken })
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json().catch(() => ({}));
+    const user = data?.users?.[0];
+    if (!user?.localId || user.disabled === true || user.emailVerified !== true) return null;
+    return { uid: user.localId, email: String(user.email || "").trim() };
+  } catch {
+    return null;
+  }
+}
+
+function checkEmailRateLimit(uid) {
+  const now = Date.now();
+  const cutoff = now - EMAIL_RATE_WINDOW_MS;
+  const prev = (emailRateMap.get(uid) || []).filter((t) => t > cutoff);
+  if (prev.length >= EMAIL_RATE_MAX) {
+    emailRateMap.set(uid, prev);
+    return false;
+  }
+  prev.push(now);
+  emailRateMap.set(uid, prev);
+  return true;
+}
+
+function safeFileNum(auto) {
+  return String(auto?.numero || "bpa").replace(/[^A-Za-z0-9_-]/g, "") || "bpa";
+}
+
+async function handlePdf(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    return sendJson(res, err.status || 400, { error: err.error || "Requisição inválida." });
+  }
+  const auto = body?.auto;
+  if (!auto || typeof auto !== "object" || !auto.f) {
+    return sendJson(res, 400, { error: "Dados do auto ausentes para gerar o PDF." });
+  }
+  try {
+    const pdfBuf = await generateAutoPdfBuffer(auto);
+    const filename = `via-oficial-${safeFileNum(auto)}.pdf`;
+    res.writeHead(200, {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Content-Length": pdfBuf.length,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff"
+    });
+    res.end(pdfBuf);
+  } catch (err) {
+    console.error("PDF generation error:", err?.message || err);
+    return sendJson(res, 500, { error: "Falha ao gerar o PDF da Via Oficial." });
+  }
+}
+
+async function handleSendAutoEmail(req, res) {
+  const officer = await verifyOfficerToken(req);
+  if (!officer) {
+    return sendJson(res, 401, {
+      error: "Sessão expirada ou não autenticada. Entre com sua conta Google conectado à internet para enviar e-mails."
+    });
+  }
+  if (!checkEmailRateLimit(officer.uid)) {
+    return sendJson(res, 429, {
+      error: "Limite temporário de envios atingido (20 e-mails a cada 10 minutos). Aguarde alguns minutos e tente novamente."
+    });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    return sendJson(res, err.status || 400, { error: err.error || "Requisição inválida." });
+  }
+
+  const to = String(body?.to || "").trim();
+  if (!to || to.length > 320 || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(to)) {
+    return sendJson(res, 400, { error: "Informe um endereço de e-mail válido para o destinatário." });
+  }
+
+  const auto = body?.auto;
+  if (!auto || typeof auto !== "object" || !auto.f) {
+    return sendJson(res, 400, { error: "Dados do auto ausentes para gerar e enviar o PDF." });
+  }
+
+  const smtpUser = String(process.env.SMTP_USER || "junior19921020@gmail.com").trim();
+  const smtpPass = String(process.env.SMTP_PASS || "").replace(/\s+/g, "");
+  const smtpHost = String(process.env.SMTP_HOST || "smtp.gmail.com").trim();
+  const smtpPort = Number(process.env.SMTP_PORT) || 465;
+  const fromName = String(process.env.SMTP_FROM_NAME || "Batalhão de Polícia Ambiental — PMMA").trim().replace(/[\r\n"]/g, "");
+
+  if (!smtpPass) {
+    return sendJson(res, 500, { error: "Envio de e-mail não configurado no servidor (SMTP_PASS ausente)." });
+  }
+
+  const safeNum = safeFileNum(auto);
+  const filename = `via-oficial-${safeNum}.pdf`;
+  const subject = String(body?.subject || `Via Oficial — Auto Nº ${auto.numero || ""} (BPA/PMMA)`)
+    .replace(/[\r\n]+/g, " ")
+    .trim()
+    .slice(0, 180);
+  const message = String(body?.message || "Segue em anexo a Via Oficial do Auto de Infração Ambiental lavrado pelo Batalhão de Polícia Ambiental (PMMA).")
+    .trim()
+    .slice(0, 4000);
+
+  let pdfBuf;
+  try {
+    pdfBuf = await generateAutoPdfBuffer(auto);
+  } catch (err) {
+    console.error("PDF generation error (email):", err?.message || err);
+    return sendJson(res, 500, { error: "Falha ao gerar o PDF oficial para anexar ao e-mail." });
+  }
+
+  const htmlBody = `<!doctype html>
+<html lang="pt-BR"><body style="margin:0;padding:18px;background:#f4f7f5;font-family:Inter,Arial,sans-serif;color:#111827;">
+  <div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #cbd5d1;border-radius:10px;overflow:hidden;">
+    <div style="background:#0f291e;color:#fff;padding:14px 18px;border-bottom:3px solid #d97706;">
+      <div style="font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#d1fae5;">Polícia Militar do Maranhão — PMMA</div>
+      <div style="font-size:16px;font-weight:700;margin-top:2px;">Batalhão de Polícia Ambiental</div>
+    </div>
+    <div style="padding:18px;font-size:14px;line-height:1.5;white-space:pre-line;">${escapeHtml(message)}</div>
+    <div style="margin:0 18px 18px;padding:10px 12px;background:#fffbeb;border:1px solid #d97706;border-radius:8px;font-size:12px;color:#78350f;">
+      📎 <strong>Documento anexo:</strong> ${escapeHtml(filename)} (PDF oficial com brasão, dispositivos legais, fotos e assinaturas).
+    </div>
+    <div style="padding:10px 18px;background:#f3f4f6;font-size:11px;color:#4b5563;border-top:1px solid #e5e7eb;">
+      Mensagem automática enviada pelo sistema AI-e BPA/PMMA.
+    </div>
+  </div>
+</body></html>`;
+
+  try {
+    const transporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: smtpPort,
+      secure: smtpPort === 465,
+      auth: { user: smtpUser, pass: smtpPass }
+    });
+    const info = await transporter.sendMail({
+      from: `"${fromName}" <${smtpUser}>`,
+      to,
+      replyTo: officer.email || smtpUser,
+      subject,
+      text: message,
+      html: htmlBody,
+      attachments: [
+        { filename, content: pdfBuf, contentType: "application/pdf" }
+      ]
+    });
+    return sendJson(res, 200, {
+      ok: true,
+      to,
+      filename,
+      messageId: info?.messageId || "",
+      sentAt: new Date().toISOString()
+    });
+  } catch (err) {
+    console.error("SMTP send error:", err?.code || "ERR", err?.responseCode || "", err?.message || "");
+    if (err?.code === "EAUTH" || err?.responseCode === 535 || err?.responseCode === 534) {
+      return sendJson(res, 502, {
+        error: "Falha de autenticação no servidor de e-mail (verifique a Senha de App e o e-mail remetente configurado)."
+      });
+    }
+    return sendJson(res, 502, {
+      error: "Não foi possível enviar o e-mail pelo servidor. Verifique a conexão e tente novamente."
+    });
+  }
+}
+
 function resolveSafePath(urlPathname) {
   let decoded;
   try {
@@ -195,6 +429,7 @@ function resolveSafePath(urlPathname) {
 
   const parts = rel.split(/[/\\]+/);
   if (parts.some((p) => p.startsWith("."))) return null;
+  if (parts.length >= 1 && BLOCKED_DIRS.has(parts[0].toLowerCase())) return null;
   if (parts.length === 1 && BLOCKED_FILES.has(parts[0].toLowerCase())) return null;
 
   const fullPath = path.resolve(ROOT, rel);
@@ -205,18 +440,38 @@ function resolveSafePath(urlPathname) {
 }
 
 const server = http.createServer((req, res) => {
-  if (req.method !== "GET" && req.method !== "HEAD") {
-    res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end("Method Not Allowed");
-    return;
-  }
-
   let parsedUrl;
   try {
     parsedUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   } catch {
     res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Bad Request");
+    return;
+  }
+
+  if (parsedUrl.pathname === "/api/pdf") {
+    if (req.method !== "POST") {
+      res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Method Not Allowed");
+      return;
+    }
+    handlePdf(req, res);
+    return;
+  }
+
+  if (parsedUrl.pathname === "/api/send-auto-email") {
+    if (req.method !== "POST") {
+      res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Method Not Allowed");
+      return;
+    }
+    handleSendAutoEmail(req, res);
+    return;
+  }
+
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Method Not Allowed");
     return;
   }
 

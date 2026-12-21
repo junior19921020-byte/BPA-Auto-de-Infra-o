@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=15">
+  <link rel="stylesheet" href="css/styles.css?v=16">
 </head>
 <body class="gate-locked">
   <!-- ================= PORTÃO DE ACESSO (LOGIN + CADASTRO OBRIGATÓRIO) ================= -->
@@ -657,7 +657,7 @@
         <h1 id="via-title">Via Oficial</h1>
       </div>
       <div class="actions">
-        <button type="button" class="btn btn-email-bar btn-sm" id="btn-email-via">✉️ Enviar por E-mail</button>
+        <button type="button" class="btn btn-email-bar btn-sm" id="btn-email-via">✉️ Enviar PDF por E-mail</button>
         <button type="button" class="btn btn-amber btn-sm" id="btn-print">🖨 Imprimir / Salvar PDF</button>
         <form method="dialog"><button class="btn btn-ghost btn-sm" autofocus>Fechar</button></form>
       </div>
@@ -802,7 +802,7 @@
 
   <dialog id="modal-email" class="modal modal-md" closedby="any" aria-labelledby="email-modal-title">
     <div class="modal-head">
-      <h2 id="email-modal-title">Enviar Via Oficial por E-mail</h2>
+      <h2 id="email-modal-title">Enviar PDF da Via Oficial por E-mail</h2>
       <form method="dialog"><button type="submit" class="btn btn-ghost btn-sm" aria-label="Fechar envio por e-mail">✕</button></form>
     </div>
     <form id="form-email-via" class="grid email-form" novalidate>
@@ -813,20 +813,20 @@
       <label class="col-12">Assunto
         <input type="text" id="email-assunto" required maxlength="180">
       </label>
-      <label class="col-12">Mensagem oficial (editável antes do envio)
-        <textarea id="email-corpo" rows="8"></textarea>
+      <label class="col-12">Mensagem que acompanha o PDF
+        <textarea id="email-corpo" rows="6"></textarea>
       </label>
-      <div class="col-12 email-actions">
-        <button type="button" class="btn btn-amber" id="btn-email-mailto">✉️ Abrir App de E-mail</button>
-        <button type="button" class="btn btn-primary" id="btn-email-gmail">🌐 Abrir no Gmail Web</button>
-        <button type="button" class="btn btn-primary" id="btn-email-share" hidden>📤 Compartilhar com Arquivo</button>
+      <div class="col-12 email-anexo-pill">
+        <span aria-hidden="true">📎</span>
+        <span>Anexo PDF automático: <b id="email-pdf-name">via-oficial.pdf</b></span>
       </div>
-      <div class="col-12 email-utils">
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-email-anexo">📎 Baixar Via Oficial (para anexar)</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-email-copiar">📋 Copiar mensagem</button>
+      <div id="email-status" class="col-12 email-status" role="status" aria-live="polite" hidden></div>
+      <div class="col-12 email-actions">
+        <button type="submit" class="btn btn-amber" id="btn-email-send">✉️ Enviar PDF agora</button>
+        <button type="button" class="btn btn-ghost" id="btn-email-pdf-dl">📥 Baixar PDF</button>
       </div>
       <p class="col-12 muted email-tip">
-        Dica: para enviar o documento completo com brasão, fotos e assinaturas em anexo, clique em <b>📎 Baixar Via Oficial</b> e anexe o arquivo no e-mail (ou use <b>📤 Compartilhar com Arquivo</b> no celular).
+        O servidor gera o PDF oficial completo (com brasão, artigos, fotos e assinaturas) e envia diretamente para o e-mail informado, sem abrir outro aplicativo.
       </p>
     </form>
   </dialog>
@@ -839,7 +839,7 @@
   <script src="js/municipios.js"></script>
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
-  <script type="module" src="js/cloud.js?v=14"></script>
-  <script src="js/app.js?v=15"></script>
+  <script type="module" src="js/cloud.js?v=16"></script>
+  <script src="js/app.js?v=16"></script>
 </body>
 </html>

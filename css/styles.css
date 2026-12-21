@@ -784,5 +784,32 @@ body.guia-off [data-guia] { display: none !important; }
 .email-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .email-utils { display: flex; flex-wrap: wrap; gap: .45rem; }
 .email-tip { margin: .15rem 0 0; font-size: .78rem; line-height: 1.38; }
+.email-anexo-pill {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .5rem .7rem;
+  border-radius: 9px;
+  background: #f0f9f4;
+  border: 1px solid #b6d8c5;
+  color: #163a2a;
+  font-size: .83rem;
+}
+.email-status {
+  padding: .6rem .75rem;
+  border-radius: 9px;
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  color: #166534;
+  font-size: .84rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.email-status.err {
+  background: #fef2f2;
+  border-color: #f87171;
+  color: #991b1b;
+}
+
 
 

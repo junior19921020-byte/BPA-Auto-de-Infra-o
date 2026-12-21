@@ -8,5 +8,9 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.10",
+    "pdfkit": "^0.21.0"
   }
 }
