@@ -12,9 +12,84 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=9">
+  <link rel="stylesheet" href="css/styles.css?v=11">
 </head>
-<body>
+<body class="gate-locked">
+  <!-- ================= PORTÃO DE ACESSO (LOGIN + CADASTRO OBRIGATÓRIO) ================= -->
+  <section id="auth-gate" class="auth-gate" aria-labelledby="gate-title">
+    <div class="gate-card">
+      <div class="gate-brand">
+        <img src="assets/brasao.png?v=5" alt="Brasão do Batalhão de Polícia Ambiental" width="80" height="78">
+        <div>
+          <strong>Batalhão de Polícia Ambiental</strong>
+          <span>Polícia Militar do Maranhão — PMMA · AI-e</span>
+        </div>
+      </div>
+
+      <div id="gate-loading" class="gate-loading" role="status" aria-live="polite">
+        <p>Verificando credenciais do agente…</p>
+      </div>
+
+      <div id="gate-login" hidden>
+        <h1 id="gate-title">Acesso Restrito</h1>
+        <p class="muted gate-desc">
+          Acesso exclusivo a agentes fiscalizadores. Entre com sua conta Google e conclua seu cadastro funcional para lavrar e consultar autos de infração.
+        </p>
+        <button type="button" class="btn btn-primary" id="gate-btn-google" style="width:100%;">
+          Entrar com Google
+        </button>
+        <div id="gate-offline-msg" class="gate-offline-msg" role="alert" hidden>
+          Sem conexão com a internet. Conecte-se para realizar o login inicial e o cadastro do agente.
+        </div>
+        <div id="gate-auth-fallback" class="auth-fallback" hidden>
+          <p id="gate-auth-fallback-msg" style="margin:0 0 .5rem;font-size:.85rem;"></p>
+          <a id="gate-auth-fallback-link" class="btn btn-amber btn-sm" href="#" target="_blank" rel="noopener noreferrer">Abrir no navegador para entrar</a>
+        </div>
+        <div class="gate-foot">
+          <a href="baixar.html">⬇ Página de Instalação / QR Code</a>
+        </div>
+      </div>
+
+      <div id="gate-cadastro" hidden>
+        <h1 id="gate-cadastro-title">Cadastro Obrigatório do Agente</h1>
+        <p class="muted gate-desc">
+          Complete seus dados funcionais para liberar o acesso ao sistema de autuação eletrônica.
+        </p>
+        <div class="conta-user" style="margin-bottom:.85rem;">
+          <div>
+            <strong id="gate-user-nome">Conta autenticada</strong>
+            <small id="gate-user-email" class="muted"></small>
+          </div>
+          <span id="gate-role-badge" class="conta-badge">Agente</span>
+        </div>
+        <form id="form-gate-agente" class="grid">
+          <label class="col-5">Posto/Graduação PM
+            <select name="gatePosto" id="gatePosto" required>
+              <option>Sd PM</option><option>Cb PM</option><option>3º Sgt PM</option><option>2º Sgt PM</option>
+              <option>1º Sgt PM</option><option>ST PM</option><option>Asp Of PM</option><option>2º Ten PM</option>
+              <option>1º Ten PM</option><option>Cap PM</option><option>Maj PM</option><option>Ten Cel PM</option><option>Cel PM</option>
+            </select>
+          </label>
+          <label class="col-7">Nome de guerra
+            <input name="gateNome" id="gateNome" required maxlength="80" placeholder="Ex.: SILVA">
+          </label>
+          <label class="col-5">Matrícula / RE
+            <input name="gateMatricula" id="gateMatricula" required maxlength="40" inputmode="numeric" placeholder="Ex.: 123456">
+          </label>
+          <label class="col-7">Unidade
+            <input name="gateUnidade" id="gateUnidade" required maxlength="120" value="Batalhão de Polícia Ambiental">
+          </label>
+          <div class="col-12" style="margin-top:.35rem;">
+            <button type="submit" class="btn btn-amber" id="gate-btn-salvar" style="width:100%;">✔ Concluir Cadastro e Acessar</button>
+          </div>
+        </form>
+        <div class="actions end" style="margin-top:.75rem;">
+          <button type="button" class="btn btn-ghost btn-sm" id="gate-btn-logout">Sair / Trocar conta</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <a class="skip" href="#main">Pular para o conteúdo</a>
 
   <!-- ================= CABEÇALHO ================= -->
@@ -548,7 +623,7 @@
   <script src="js/municipios.js"></script>
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
-  <script type="module" src="js/cloud.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script type="module" src="js/cloud.js?v=11"></script>
+  <script src="js/app.js?v=11"></script>
 </body>
 </html>

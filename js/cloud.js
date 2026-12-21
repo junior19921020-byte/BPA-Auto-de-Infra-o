@@ -7,6 +7,7 @@ import firebaseConfig from "./firebase-config.js";
 
 const ADMIN_EMAIL = "junior19921020@gmail.com";
 const SDK_BASE = "https://www.gstatic.com/firebasejs/11.6.1";
+const SESSION_KEY = "bpa-agente-session";
 
 const OperationType = {
   CREATE: "create",
@@ -31,6 +32,8 @@ function notifyAuth() {
       user: getPublicUser(),
       profile: currentProfile,
       isAdmin: isAdmin(),
+      registered: isRegistered(),
+      cachedSession: getCachedSession(),
       error: initError
     }
   }));
@@ -82,6 +85,89 @@ function handleFirestoreError(error, operationType, path) {
   err.code = error?.code || "";
   err.details = errInfo;
   throw err;
+}
+
+function hasCompleteProfile(profile) {
+  return Boolean(profile && String(profile.nomeGuerra || "").trim() && String(profile.matricula || "").trim());
+}
+
+function saveCachedSession(user, profile) {
+  if (!user || !hasCompleteProfile(profile)) return;
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({
+      uid: user.uid,
+      email: user.email || profile.email || "",
+      posto: profile.posto || "Sd PM",
+      nomeGuerra: String(profile.nomeGuerra).trim(),
+      matricula: String(profile.matricula).trim(),
+      unidade: profile.unidade || "Batalhão de Polícia Ambiental",
+      perfil: profile.perfil || "agente",
+      isAdmin: Boolean(user.email === ADMIN_EMAIL && user.emailVerified === true),
+      registered: true
+    }));
+  } catch { /* ignore storage quota errors */ }
+}
+
+function getCachedSession() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+    if (s && s.registered === true && s.uid && s.email && String(s.nomeGuerra || "").trim() && String(s.matricula || "").trim()) {
+      return s;
+    }
+  } catch { /* ignore parse errors */ }
+  return null;
+}
+
+function clearCachedSession() {
+  try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+}
+
+function isRegistered() {
+  if (currentUser) return hasCompleteProfile(currentProfile);
+  if (!navigator.onLine || initError) return Boolean(getCachedSession()?.registered);
+  return false;
+}
+
+async function loadUserProfile(s, user) {
+  if (!user) {
+    currentProfile = null;
+    if (navigator.onLine) clearCachedSession();
+    return null;
+  }
+  try {
+    const ref = s.fbStore.doc(s.db, "agentes", user.uid);
+    const snap = await s.fbStore.getDoc(ref);
+    if (snap.exists() && hasCompleteProfile(snap.data())) {
+      currentProfile = snap.data();
+      cacheLocalAgente(currentProfile);
+      saveCachedSession(user, currentProfile);
+    } else {
+      currentProfile = null;
+      clearCachedSession();
+    }
+  } catch (err) {
+    const cached = getCachedSession();
+    const isOfflineErr = !navigator.onLine || ["unavailable", "failed-precondition"].includes(err?.code) || String(err?.message || "").toLowerCase().includes("offline");
+    if (isOfflineErr && cached && cached.uid === user.uid) {
+      currentProfile = {
+        uid: cached.uid,
+        email: cached.email,
+        posto: cached.posto,
+        nomeGuerra: cached.nomeGuerra,
+        matricula: cached.matricula,
+        unidade: cached.unidade,
+        perfil: cached.perfil,
+        ativo: true
+      };
+      cacheLocalAgente(currentProfile);
+    } else {
+      currentProfile = null;
+      if (String(err?.message || "").toLowerCase().includes("missing or insufficient permissions")) {
+        try { handleFirestoreError(err, OperationType.GET, `agentes/${user.uid}`); } catch { /* logged */ }
+      }
+    }
+  }
+  return currentProfile;
 }
 
 function cacheLocalAgente(profile) {
@@ -148,21 +234,9 @@ async function ensureInit() {
       fbAuth.onAuthStateChanged(auth, async (user) => {
         currentUser = user || null;
         currentProfile = null;
+        authReady = false;
+        await loadUserProfile(sdk, currentUser);
         authReady = true;
-        if (user) {
-          try {
-            const ref = fbStore.doc(db, "agentes", user.uid);
-            const snap = await fbStore.getDoc(ref);
-            if (snap.exists()) {
-              currentProfile = snap.data();
-              cacheLocalAgente(currentProfile);
-            }
-          } catch (err) {
-            if (String(err?.message || "").toLowerCase().includes("missing or insufficient permissions")) {
-              try { handleFirestoreError(err, OperationType.GET, `agentes/${user.uid}`); } catch { /* logged */ }
-            }
-          }
-        }
         notifyAuth();
       });
 
@@ -197,7 +271,11 @@ async function signIn() {
     provider.setCustomParameters({ prompt: "select_account" });
     const cred = await s.fbAuth.signInWithPopup(s.auth, provider);
     currentUser = cred.user;
-    return { ok: true, user: getPublicUser() };
+    authReady = false;
+    await loadUserProfile(s, currentUser);
+    authReady = true;
+    notifyAuth();
+    return { ok: true, user: getPublicUser(), registered: isRegistered() };
   } catch (err) {
     const code = err?.code || "";
     const needsFallback = [
@@ -221,11 +299,14 @@ async function signIn() {
 }
 
 async function signOut() {
+  clearCachedSession();
   const s = await ensureInit();
-  if (!s) return;
-  await s.fbAuth.signOut(s.auth);
+  if (s) {
+    await s.fbAuth.signOut(s.auth);
+  }
   currentUser = null;
   currentProfile = null;
+  authReady = true;
   notifyAuth();
 }
 
@@ -268,6 +349,7 @@ async function saveProfile({ posto, nomeGuerra, matricula, unidade }) {
       currentProfile = { ...payload };
     }
     cacheLocalAgente(currentProfile);
+    saveCachedSession(u, currentProfile);
     notifyAuth();
     return currentProfile;
   } catch (err) {
@@ -455,6 +537,8 @@ window.Cloud = {
   getUser: getPublicUser,
   getProfile: () => currentProfile,
   isAdmin,
+  isRegistered,
+  getCachedSession,
   ensureInit,
   signIn,
   signOut,

@@ -126,8 +126,8 @@
     toast(isOnline() ? "Conectado — autos pendentes podem ser sincronizados." : "Modo campo ativado — os autos ficam salvos no dispositivo.");
     if (currentRoute === "sync") renderSync();
   });
-  window.addEventListener("online", renderNet);
-  window.addEventListener("offline", renderNet);
+  window.addEventListener("online", () => { renderNet(); updateAccessGate(); });
+  window.addEventListener("offline", () => { renderNet(); updateAccessGate(); });
 
   // ======================================================================
   // Numeração automática PMA-AAAA-XXXXXX
@@ -177,6 +177,8 @@
   }
 
   async function navigate(name, param, { updateHash = true } = {}) {
+    if (!isAccessUnlocked()) return;
+
     // Ao sair do assistente com alterações, salva como rascunho
     if (currentRoute === "novo" && wiz.dirty && wiz.auto && (name !== "novo" && name !== "editar" || param !== wiz.auto.id)) {
       await salvar("rascunho", { silencioso: true });
@@ -813,22 +815,128 @@
   });
 
   // ======================================================================
-  // Conta do Agente / Autenticação e Nuvem
+  // Portão de Acesso (Login + Cadastro Obrigatório) e Conta do Agente
   // ======================================================================
+  const SESSION_KEY = "bpa-agente-session";
+  let appUnlockedOnce = false;
+
+  function readFallbackCachedSession() {
+    try {
+      const s = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+      if (s && s.registered === true && s.uid && s.email && String(s.nomeGuerra || "").trim() && String(s.matricula || "").trim()) {
+        return s;
+      }
+    } catch { /* ignore */ }
+    return null;
+  }
+
+  function isAccessUnlocked() {
+    if (window.Cloud?.isRegistered) return Boolean(window.Cloud.isRegistered());
+    if (!navigator.onLine) return Boolean(readFallbackCachedSession());
+    return false;
+  }
+
+  function showGateFallback(res) {
+    const box = $("#gate-auth-fallback");
+    const msg = $("#gate-auth-fallback-msg");
+    const link = $("#gate-auth-fallback-link");
+    if (!box || !msg || !link) return;
+    msg.textContent = res?.message || "Abra o aplicativo diretamente no navegador para entrar com Google.";
+    if (res?.fallbackUrl) {
+      link.href = res.fallbackUrl;
+      link.hidden = false;
+    } else {
+      link.hidden = true;
+    }
+    box.hidden = false;
+  }
+
+  function updateAccessGate() {
+    const gate = $("#auth-gate");
+    if (!gate) return;
+    const cloud = window.Cloud;
+    const ready = cloud ? Boolean(cloud.isReady()) : !navigator.onLine;
+    const user = cloud?.getUser?.() || null;
+    const unlocked = isAccessUnlocked();
+    const admin = Boolean(cloud?.isAdmin?.());
+
+    if (unlocked) {
+      document.body.classList.remove("gate-locked");
+      gate.hidden = true;
+      const mainEl = $("#main");
+      if (mainEl) mainEl.inert = false;
+      if (!appUnlockedOnce) {
+        appUnlockedOnce = true;
+        refreshCache().then(route);
+      }
+      return;
+    }
+
+    document.body.classList.add("gate-locked");
+    gate.hidden = false;
+    const mainEl = $("#main");
+    if (mainEl) mainEl.inert = true;
+    ["#modal-via", "#modal-confirm", "#modal-conta"].forEach((sel) => {
+      const dlg = $(sel);
+      if (dlg?.open) dlg.close();
+    });
+
+    const boxLoading = $("#gate-loading");
+    const boxLogin = $("#gate-login");
+    const boxCad = $("#gate-cadastro");
+    if (!ready) {
+      if (boxLoading) boxLoading.hidden = false;
+      if (boxLogin) boxLogin.hidden = true;
+      if (boxCad) boxCad.hidden = true;
+      return;
+    }
+
+    if (!user) {
+      if (boxLoading) boxLoading.hidden = true;
+      if (boxLogin) boxLogin.hidden = false;
+      if (boxCad) boxCad.hidden = true;
+      const offline = !navigator.onLine;
+      if ($("#gate-offline-msg")) $("#gate-offline-msg").hidden = !offline;
+      if ($("#gate-btn-google")) $("#gate-btn-google").disabled = offline;
+      return;
+    }
+
+    // Autenticado, mas cadastro funcional ainda incompleto
+    if (boxLoading) boxLoading.hidden = true;
+    if (boxLogin) boxLogin.hidden = true;
+    if (boxCad) boxCad.hidden = false;
+    if ($("#gate-user-nome")) $("#gate-user-nome").textContent = user.displayName || "Conta autenticada";
+    if ($("#gate-user-email")) $("#gate-user-email").textContent = user.email || "";
+    const badge = $("#gate-role-badge");
+    if (badge) {
+      badge.textContent = admin ? "Admin / Comando" : "Agente";
+      badge.classList.toggle("admin", admin);
+    }
+    const localAg = JSON.parse(localStorage.getItem("bpa-agente") || "{}");
+    if ($("#gatePosto") && !$("#gatePosto").value) $("#gatePosto").value = localAg.agentePosto || "Sd PM";
+    if ($("#gateNome") && !$("#gateNome").value) $("#gateNome").value = localAg.agenteNome || "";
+    if ($("#gateMatricula") && !$("#gateMatricula").value) $("#gateMatricula").value = localAg.agenteMatricula || "";
+    if ($("#gateUnidade") && !$("#gateUnidade").value) $("#gateUnidade").value = localAg.unidade || "Batalhão de Polícia Ambiental";
+  }
+
   function renderContaUI() {
     const cloud = window.Cloud;
     const user = cloud?.getUser?.() || null;
     const profile = cloud?.getProfile?.() || null;
-    const admin = Boolean(cloud?.isAdmin?.());
+    const cached = cloud?.getCachedSession?.() || readFallbackCachedSession();
+    const offlineAgente = !user && cached ? cached : null;
+    const admin = Boolean(cloud?.isAdmin?.()) || Boolean(offlineAgente?.isAdmin);
     const btnConta = $("#btn-conta");
     const labelConta = $("#conta-label");
 
     if (btnConta && labelConta) {
-      btnConta.classList.toggle("signed-in", Boolean(user));
+      btnConta.classList.toggle("signed-in", Boolean(user || offlineAgente));
       if (user) {
         labelConta.textContent = profile?.nomeGuerra
           ? `${profile.posto || ""} ${profile.nomeGuerra}`.trim()
           : (user.displayName ? user.displayName.split(" ")[0] : "Conta");
+      } else if (offlineAgente) {
+        labelConta.textContent = `${offlineAgente.posto || ""} ${offlineAgente.nomeGuerra}`.trim();
       } else {
         labelConta.textContent = "Entrar";
       }
@@ -839,7 +947,7 @@
     const syncDesc = $("#sync-conta-desc");
     const btnSyncConta = $("#btn-sync-conta");
     if (syncCard && syncTit && syncDesc && btnSyncConta) {
-      syncCard.classList.toggle("online-user", Boolean(user));
+      syncCard.classList.toggle("online-user", Boolean(user || offlineAgente));
       if (user) {
         const who = profile?.nomeGuerra
           ? `${profile.posto || ""} ${profile.nomeGuerra} (RE ${profile.matricula})`
@@ -849,6 +957,10 @@
           ? `Conta ${user.email} · Sincronização na nuvem habilitada.`
           : `Conta ${user.email} · Complete seu cadastro funcional para vincular automaticamente seus autos.`;
         btnSyncConta.textContent = profile?.nomeGuerra ? "👤 Meu Cadastro" : "✎ Completar Cadastro";
+      } else if (offlineAgente) {
+        syncTit.textContent = `Modo campo (offline): ${offlineAgente.posto} ${offlineAgente.nomeGuerra} (RE ${offlineAgente.matricula})`;
+        syncDesc.textContent = `Sessão verificada neste aparelho (${offlineAgente.email}). Conecte-se para sincronizar autos pendentes.`;
+        btnSyncConta.textContent = "👤 Conta";
       } else {
         syncTit.textContent = "Conta do Agente não conectada";
         syncDesc.textContent = "Entre com sua conta Google para enviar e consultar os autos na nuvem. Sem internet, tudo permanece salvo neste aparelho.";
@@ -927,6 +1039,68 @@
     }
   }
 
+  $("#gate-btn-google")?.addEventListener("click", async () => {
+    if (!navigator.onLine) {
+      toast("Sem conexão com a internet. Conecte-se para entrar.", true);
+      return;
+    }
+    if (!window.Cloud) {
+      toast("Serviço de conta indisponível neste momento.", true);
+      return;
+    }
+    const btn = $("#gate-btn-google");
+    btn.disabled = true;
+    if ($("#gate-auth-fallback")) $("#gate-auth-fallback").hidden = true;
+    try {
+      const res = await window.Cloud.signIn();
+      if (res.ok) {
+        updateAccessGate();
+        toast(res.registered ? "Acesso liberado!" : "Conta conectada — conclua seu cadastro funcional para acessar.");
+      } else {
+        showGateFallback(res);
+        toast(res.message || "Não foi possível entrar.", true);
+      }
+    } finally {
+      btn.disabled = !navigator.onLine;
+    }
+  });
+
+  $("#form-gate-agente")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!window.Cloud?.getUser?.()) {
+      toast("Entre com sua conta Google primeiro.", true);
+      return;
+    }
+    const btn = $("#gate-btn-salvar");
+    btn.disabled = true;
+    try {
+      await window.Cloud.saveProfile({
+        posto: $("#gatePosto").value,
+        nomeGuerra: $("#gateNome").value,
+        matricula: $("#gateMatricula").value,
+        unidade: $("#gateUnidade").value
+      });
+      toast("Cadastro concluído! Bem-vindo ao AI-e BPA.");
+      renderContaUI();
+      updateAccessGate();
+    } catch (err) {
+      toast(err.message || "Falha ao concluir cadastro.", true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("#gate-btn-logout")?.addEventListener("click", async () => {
+    try {
+      await window.Cloud?.signOut?.();
+      $("#form-gate-agente")?.reset();
+      toast("Sessão encerrada.");
+      updateAccessGate();
+    } catch (err) {
+      toast("Erro ao sair: " + (err.message || err), true);
+    }
+  });
+
   $("#btn-conta")?.addEventListener("click", abrirModalConta);
   $("#btn-sync-conta")?.addEventListener("click", abrirModalConta);
   $("#btn-refresh-agentes")?.addEventListener("click", carregarAgentesAdmin);
@@ -987,6 +1161,8 @@
       await window.Cloud?.signOut?.();
       toast("Você saiu da sua conta.");
       $("#modal-conta")?.close();
+      appUnlockedOnce = false;
+      updateAccessGate();
     } catch (err) {
       toast("Erro ao sair: " + (err.message || err), true);
     }
@@ -994,7 +1170,8 @@
 
   window.addEventListener("bpa:auth-changed", () => {
     renderContaUI();
-    if (currentRoute === "sync") renderSync();
+    updateAccessGate();
+    if (isAccessUnlocked() && currentRoute === "sync") renderSync();
   });
 
   // ======================================================================
@@ -1483,5 +1660,11 @@
 
   renderNet();
   renderContaUI();
-  refreshCache().then(route);
+  updateAccessGate();
+  setTimeout(() => {
+    if (!window.Cloud) {
+      renderContaUI();
+      updateAccessGate();
+    }
+  }, 5000);
 })();
