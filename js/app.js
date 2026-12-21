@@ -80,9 +80,16 @@
   function maskCEP(v) { return digits(v).slice(0, 8).replace(/^(\d{5})(\d)/, "$1-$2"); }
 
   // ======================================================================
-  // Brasão oficial (PNG transparente com fallback SVG na tag <img>)
+  // Brasão oficial (PNG transparente) + preload dataURL para exportação HTML
   // ======================================================================
-  const BRASAO = "assets/brasao.png?v=4";
+  const BRASAO = "assets/brasao.png?v=5";
+  let brasaoDataUrl = null;
+  fetch(BRASAO).then((r) => r.ok ? r.blob() : null).then((blob) => {
+    if (!blob) return;
+    const fr = new FileReader();
+    fr.onload = () => { brasaoDataUrl = fr.result; };
+    fr.readAsDataURL(blob);
+  }).catch(() => {});
 
   // ======================================================================
   // Municípios / região
@@ -163,10 +170,13 @@
   let currentRoute = "painel";
   const wiz = { auto: null, step: 1, dirty: false, pendingArtigo: null };
 
-  async function route() {
+  function parseHash() {
     const hash = location.hash.replace(/^#\/?/, "") || "painel";
     const [name, param] = hash.split("/");
+    return { name, param };
+  }
 
+  async function navigate(name, param, { updateHash = true } = {}) {
     // Ao sair do assistente com alterações, salva como rascunho
     if (currentRoute === "novo" && wiz.dirty && wiz.auto && (name !== "novo" && name !== "editar" || param !== wiz.auto.id)) {
       await salvar("rascunho", { silencioso: true });
@@ -174,10 +184,16 @@
     }
 
     const view = name === "editar" ? "novo" : name;
-    if (!$(`[data-view="${view}"]`)) { location.hash = "#/painel"; return; }
+    if (!$(`[data-view="${view}"]`)) {
+      return navigate("painel", null, { updateHash });
+    }
     currentRoute = view;
     $$(".view").forEach((v) => (v.hidden = v.dataset.view !== view));
     $$("[data-route]").forEach((a) => { if (a.dataset.route === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    if (updateHash) {
+      const target = name === "editar" && param ? `editar/${param}` : view;
+      try { history.replaceState(null, "", `#/${target}`); } catch { /* ambiente restrito */ }
+    }
     window.scrollTo({ top: 0 });
 
     if (view === "painel") await renderPainel();
@@ -187,8 +203,8 @@
       if (name === "editar" && param) {
         if (!wiz.auto || wiz.auto.id !== param) {
           const a = await DB.get(param);
-          if (!a) { toast("Auto não encontrado.", true); location.hash = "#/painel"; return; }
-          if (a.status === "sincronizado") { toast("Autos sincronizados não podem ser editados.", true); location.hash = "#/painel"; return; }
+          if (!a) { toast("Auto não encontrado.", true); return navigate("painel"); }
+          if (a.status === "sincronizado") { toast("Autos sincronizados não podem ser editados.", true); return navigate("painel"); }
           abrirAssistente(structuredClone(a));
         }
       } else {
@@ -198,6 +214,18 @@
       }
     }
   }
+
+  function route() {
+    const { name, param } = parseHash();
+    return navigate(name, param, { updateHash: false });
+  }
+
+  document.addEventListener("click", (e) => {
+    const nav = e.target.closest("[data-route], [data-nav]");
+    if (!nav) return;
+    e.preventDefault();
+    navigate(nav.dataset.route || nav.dataset.nav);
+  });
   window.addEventListener("hashchange", route);
 
   async function refreshCache() {
@@ -274,7 +302,7 @@
     if (!b) return;
     const id = b.dataset.id;
     if (b.dataset.act === "via") abrirVia(await DB.get(id));
-    else if (b.dataset.act === "editar") location.hash = `#/editar/${id}`;
+    else if (b.dataset.act === "editar") navigate("editar", id);
     else if (b.dataset.act === "sync") { await sincronizar([id]); }
     else if (b.dataset.act === "excluir") confirmarExclusao(id);
   });
@@ -750,7 +778,7 @@
     const a = await salvar("pendente", { silencioso: true });
     toast(isOnline() ? `Auto ${a.numero} finalizado — pronto para sincronizar.` : `Auto ${a.numero} salvo offline — aguardando sincronização.`);
     wiz.auto = null;
-    location.hash = "#/painel";
+    navigate("painel");
     abrirVia(a);
   }
 
@@ -781,7 +809,7 @@
     const b = e.target.closest("[data-aplicar]");
     if (!b) return;
     wiz.pendingArtigo = b.dataset.aplicar;
-    if (location.hash === "#/novo") route(); else location.hash = "#/novo";
+    navigate("novo");
   });
 
   // ======================================================================
@@ -977,20 +1005,102 @@
     </article>`;
   }
 
+  let viaAtual = null;
   function abrirVia(a) {
     if (!a) return;
+    viaAtual = a;
     $("#via-title").textContent = `Via Oficial — ${a.numero}`;
     $("#via-conteudo").innerHTML = gerarVia(a);
     const dlg = $("#modal-via");
     if (!dlg.open) dlg.showModal();
   }
+
+  function gerarHtmlImprimivel(markup, numero) {
+    const corpo = brasaoDataUrl ? markup.replaceAll(BRASAO, brasaoDataUrl) : markup;
+    return `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Via Oficial — ${esc(numero || "BPA")}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #e5e7eb; color: #000; }
+    .print-bar { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; background: #0f291e; color: #fff; border-bottom: 3px solid #d97706; }
+    .print-bar button { background: #d97706; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 700; cursor: pointer; font-size: 14px; }
+    .wrap { padding: 16px; }
+    .doc { background: #fff; color: #000; max-width: 210mm; margin: 0 auto; padding: 14mm 12mm; font-size: 10.5pt; line-height: 1.35; box-shadow: 0 2px 12px rgba(0,0,0,.15); }
+    .doc-head { display: grid; grid-template-columns: 86px 1fr 86px; align-items: center; gap: 12px; border-bottom: 3px double #0f291e; padding-bottom: 8px; }
+    .doc-head img { width: 82px; height: 80px; object-fit: contain; display: block; }
+    .doc-head .inst { text-align: center; }
+    .doc-head .inst div { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; }
+    .doc-head .inst strong { display: block; font-size: 12pt; color: #0f291e; text-transform: uppercase; }
+    .doc-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 10px 0; padding: 6px 10px; background: #0f291e; color: #fff; }
+    .doc-title h2 { margin: 0; font-size: 12pt; text-transform: uppercase; letter-spacing: .03em; }
+    .doc-title .n { font-family: ui-monospace, Menlo, monospace; font-weight: 800; color: #fbbf24; font-size: 11pt; }
+    .doc-sec { border: 1px solid #94a3a0; margin-bottom: 8px; break-inside: avoid; }
+    .doc-sec h3 { margin: 0; padding: 3px 8px; background: #e6f2ec; border-bottom: 1px solid #94a3a0; font-size: 9pt; text-transform: uppercase; color: #0f291e; letter-spacing: .04em; }
+    .doc-grid { display: grid; grid-template-columns: repeat(4, 1fr); }
+    .doc-grid > div { padding: 4px 8px; border-right: 1px solid #d1d9d6; border-bottom: 1px solid #d1d9d6; min-width: 0; }
+    .doc-grid .s2 { grid-column: span 2; } .doc-grid .s3 { grid-column: span 3; } .doc-grid .s4 { grid-column: span 4; }
+    .doc-grid small { display: block; font-size: 7pt; color: #4b5563; text-transform: uppercase; letter-spacing: .03em; }
+    .doc-grid span { font-weight: 600; word-break: break-word; }
+    .doc-text { padding: 6px 8px; white-space: pre-wrap; }
+    .doc-valor { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: #fef3c7; font-weight: 800; }
+    .doc-valor b { font-size: 13pt; }
+    .doc-aviso { border: 2px solid #d97706; background: #fffbeb; padding: 6px 8px; font-size: 9pt; margin-bottom: 8px; break-inside: avoid; }
+    .doc table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+    .doc th, .doc td { border: 1px solid #d1d9d6; padding: 3px 6px; text-align: left; }
+    .doc th { background: #f3f4f6; font-size: 7.5pt; text-transform: uppercase; }
+    .doc td.r, .doc th.r { text-align: right; }
+    .doc-fotos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px 8px; }
+    .doc-fotos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border: 1px solid #94a3a0; }
+    .doc-sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 8px; }
+    .doc-sig { text-align: center; font-size: 8.5pt; }
+    .doc-sig img { height: 70px; max-width: 100%; object-fit: contain; display: block; margin: 0 auto; }
+    .doc-sig .linha { border-top: 1px solid #000; padding-top: 3px; margin-top: 2px; }
+    .doc-sig .recusa { height: 70px; display: grid; place-items: center; font-weight: 800; color: #b91c1c; border: 1px dashed #b91c1c; }
+    .doc-foot { margin-top: 8px; font-size: 7.5pt; color: #4b5563; display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid #94a3a0; padding-top: 4px; }
+    .doc-watermark { color: #b91c1c; font-weight: 800; text-align: center; border: 2px dashed #b91c1c; padding: 4px; margin-bottom: 8px; }
+    @media print {
+      @page { size: A4; margin: 8mm; }
+      body { background: #fff; }
+      .print-bar { display: none !important; }
+      .wrap { padding: 0; }
+      .doc { padding: 0; max-width: none; box-shadow: none; font-size: 9.5pt; }
+      .doc-head img, .doc-title, .doc-sec h3, .doc-valor, .doc-aviso { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="print-bar">
+    <strong>Via Oficial — ${esc(numero || "BPA")}</strong>
+    <button type="button" onclick="window.print()">🖨 Imprimir / Salvar PDF</button>
+  </div>
+  <div class="wrap">${corpo}</div>
+</body>
+</html>`;
+  }
+
   $("#btn-print").addEventListener("click", () => {
-    $("#print-root").innerHTML = $("#via-conteudo").innerHTML;
-    const imgs = $$("#print-root img");
-    Promise.all(imgs.map((i) => {
-      const loaded = i.complete ? Promise.resolve() : new Promise((r) => { i.onload = i.onerror = r; });
-      return loaded.then(() => (i.decode ? i.decode().catch(() => {}) : undefined));
-    })).then(() => window.print());
+    const markup = $("#via-conteudo").innerHTML;
+    $("#print-root").innerHTML = markup;
+    let printStarted = false;
+    const onBeforePrint = () => { printStarted = true; };
+    window.addEventListener("beforeprint", onBeforePrint, { once: true });
+    try {
+      window.print();
+    } catch {
+      printStarted = false;
+    }
+    setTimeout(() => {
+      window.removeEventListener("beforeprint", onBeforePrint);
+      if (!printStarted) {
+        const num = viaAtual?.numero || "bpa";
+        baixar(`via-oficial-${num}.html`, gerarHtmlImprimivel(markup, num), "text/html;charset=utf-8");
+        toast("Impressão bloqueada neste visualizador — Via Oficial salva em HTML pronta para imprimir/PDF.");
+      }
+    }, 300);
   });
   window.addEventListener("afterprint", () => { $("#print-root").innerHTML = ""; });
 
