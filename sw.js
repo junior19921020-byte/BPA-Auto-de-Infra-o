@@ -1,16 +1,19 @@
 /* Service Worker — cache do app shell para operação offline em campo. */
-const CACHE = "bpa-aie-v7";
+const CACHE = "bpa-aie-v8";
 const SHELL = [
   "./",
   "./index.html",
+  "./baixar.html",
   "./css/styles.css?v=5",
   "./js/municipios.js",
   "./js/legislation.js?v=7",
   "./js/db.js",
-  "./js/app.js?v=5",
+  "./js/app.js?v=8",
   "./manifest.webmanifest",
   "./assets/brasao.png?v=5",
-  "./assets/brasao.png"
+  "./assets/brasao.png",
+  "./assets/icons/icon-192.png",
+  "./assets/icons/icon-512.png"
 ];
 
 self.addEventListener("install", (e) => {

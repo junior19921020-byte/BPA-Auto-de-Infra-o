@@ -1195,6 +1195,28 @@
     }).catch(() => {});
   }
 
+  let deferredInstallPrompt = null;
+  const btnInstallApp = $("#btn-install-app");
+  if (btnInstallApp) {
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      btnInstallApp.hidden = false;
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      btnInstallApp.hidden = true;
+      toast("Aplicativo AI-e BPA instalado!");
+    });
+    btnInstallApp.addEventListener("click", async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice.catch(() => null);
+      deferredInstallPrompt = null;
+      btnInstallApp.hidden = true;
+    });
+  }
+
   renderNet();
   refreshCache().then(route);
 })();

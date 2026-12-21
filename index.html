@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#0f291e">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/brasao.png?v=5" type="image/png">
-  <link rel="apple-touch-icon" href="assets/brasao.png?v=5">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -32,6 +32,7 @@
       <button type="button" data-route="legislacao">Legislação</button>
       <button type="button" data-route="sync">Sincronização <span class="badge-count" data-pending-count hidden></span></button>
     </nav>
+    <button type="button" class="net-toggle" id="btn-install-app" hidden title="Instalar aplicativo">⬇ Instalar</button>
     <button type="button" class="net-toggle" id="net-toggle" aria-live="polite" title="Alternar/simular conectividade">
       <span class="net-dot" aria-hidden="true"></span>
       <span class="net-label">Online</span>
@@ -416,6 +417,7 @@
         <div class="actions">
           <button type="button" class="btn btn-ghost" id="btn-csv">⬇ Exportar CSV</button>
           <button type="button" class="btn btn-ghost" id="btn-json">⬇ Exportar JSON</button>
+          <a class="btn btn-ghost" href="baixar.html">⬇ Página de Instalação / QR Code</a>
         </div>
       </div>
     </section>
@@ -462,6 +464,6 @@
   <script src="js/municipios.js"></script>
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/app.js?v=8"></script>
 </body>
 </html>
