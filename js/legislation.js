@@ -3,8 +3,8 @@
  *
  * Esfera federal/estadual: Decreto Federal nº 6.514/2008 (arts. 24 a 92, c/ nota do art. 93),
  * atualizado pelos Decretos nº 12.189/2024 e nº 12.877/2026, combinado com a
- * Lei Federal nº 9.605/1998, Lei Estadual nº 5.405/1992 (Código de Proteção do
- * Meio Ambiente do MA) e rito processual da IN SEMA nº 01/2024.
+ * Lei Federal nº 9.605/1998 (atualizada pela Lei nº 15.587/2026), Lei Estadual nº 5.405/1992
+ * (Código de Proteção do Meio Ambiente do MA) e rito processual da IN SEMA nº 01/2024.
  * Esfera municipal (Grande Ilha): Lei Municipal nº 7.031/2022 — São Luís (Poluição Sonora).
  *
  * Tipos de cálculo (calc.tipo):
@@ -57,17 +57,17 @@
       norma: FED, artigo: "Art. 24, §3º, incisos I a III",
       titulo: "Impedir procriação, destruir ninho ou manter/comercializar fauna sem licença",
       resumo: "Impedir a procriação da fauna; modificar, danificar ou destruir ninho, abrigo ou criadouro natural; ou vender, expor à venda, exportar, adquirir, guardar, ter em cativeiro ou depósito, utilizar ou transportar ovos, larvas ou espécimes silvestres, bem como produtos e objetos deles oriundos, sem autorização ou em desacordo com a obtida.",
-      base: LEI_FED + ", art. 29, §1º",
+      base: LEI_FED + ", arts. 29, §1º, I e II, e 29-A (Lei nº 15.587/2026)",
       calc: { tipo: "fixo_unidade", valor: 500, unidade: "indivíduo ou objeto",
               nota: "R$ 5.000,00 por indivíduo quando espécie ameaçada/CITES; em dobro se vantagem pecuniária (§1º)." },
-      palavras: "ninho abrigo criadouro ovo larva cativeiro venda transporte gaiola fauna"
+      palavras: "ninho abrigo criadouro ovo larva cativeiro venda transporte gaiola tráfico fauna"
     },
     {
       id: "D6514-A25", esfera: "federal", categoria: "Fauna",
       norma: FED, artigo: "Art. 25",
       titulo: "Introdução ou reintrodução de espécime animal sem licença",
       resumo: "Introduzir espécime animal silvestre, nativo ou exótico, no País ou fora de sua área de distribuição natural, ou reintroduzir espécime da fauna silvestre na natureza, sem parecer técnico oficial favorável e licença expedida pela autoridade ambiental competente.",
-      base: LEI_FED + ", art. 31",
+      base: LEI_FED + ", art. 29-A (red. Lei nº 15.587/2026 — revogou o art. 31)",
       calc: { tipo: "base_acrescimo", base: 2000, acrescimo: 200, unidade: "indivíduo excedente",
               nota: "Acréscimo de R$ 5.000,00 por indivíduo excedente quando espécie ameaçada/CITES (ajuste o acréscimo)." },
       palavras: "introduzir reintroduzir exótica espécie soltura invasora fauna"
@@ -106,7 +106,7 @@
       norma: FED, artigo: "Art. 29 (red. Decreto nº 12.877/2026)",
       titulo: "Abuso, maus-tratos, ferir ou mutilar animais",
       resumo: "Praticar ato de abuso, maus-tratos, ferir ou mutilar animais silvestres, domésticos ou domesticados, nativos ou exóticos. Considera circunstâncias agravantes do §1º (morte, sequela permanente, vulnerabilidade, abandono, reiteração, etc.).",
-      base: LEI_FED + ", art. 32",
+      base: LEI_FED + ", art. 32 (red. Lei nº 15.587/2026)",
       calc: { tipo: "faixa_unidade", min: 1500, max: 50000, unidade: "indivíduo",
               nota: "Redação do Decreto nº 12.877/2026. Em circunstâncias excepcionais (§2º e §3º: meio cruel, espécie ameaçada, uso de meios digitais, criança/adolescente), a multa pode ser majorada até 20× mediante decisão fundamentada." },
       palavras: "maus-tratos maus tratos ferir mutilar cão gato cavalo abuso abandono animal doméstico crueldade"
@@ -191,7 +191,7 @@
       norma: FED, artigo: "Art. 38",
       titulo: "Importar, exportar ou introduzir espécies aquáticas sem licença",
       resumo: "Importar ou exportar quaisquer espécies aquáticas, em qualquer estágio de desenvolvimento, bem como introduzir espécies nativas, exóticas ou não autóctones em águas jurisdicionais brasileiras, sem autorização ou licença do órgão competente.",
-      base: LEI_FED + ", art. 31",
+      base: LEI_FED + ", art. 29-A (red. Lei nº 15.587/2026 — revogou o art. 31)",
       calc: { tipo: "base_acrescimo", min: 3000, max: 50000, acrescimo: 20, unidade: "kg ou fração (ou espécime ornamental)",
               nota: "Aplica-se em dobro se houver dano ou destruição de recife de coral (§2º)." },
       palavras: "espécie aquática exótica importar exportar introduzir coral peixe pesca"
