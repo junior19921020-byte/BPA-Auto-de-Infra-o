@@ -600,7 +600,7 @@
   });
 
   // Fotos
-  async function comprimirImagem(file, max = 1280, q = 0.72) {
+  async function comprimirImagem(file, max = 960, q = 0.65) {
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
@@ -813,9 +813,195 @@
   });
 
   // ======================================================================
+  // Conta do Agente / Autenticação e Nuvem
+  // ======================================================================
+  function renderContaUI() {
+    const cloud = window.Cloud;
+    const user = cloud?.getUser?.() || null;
+    const profile = cloud?.getProfile?.() || null;
+    const admin = Boolean(cloud?.isAdmin?.());
+    const btnConta = $("#btn-conta");
+    const labelConta = $("#conta-label");
+
+    if (btnConta && labelConta) {
+      btnConta.classList.toggle("signed-in", Boolean(user));
+      if (user) {
+        labelConta.textContent = profile?.nomeGuerra
+          ? `${profile.posto || ""} ${profile.nomeGuerra}`.trim()
+          : (user.displayName ? user.displayName.split(" ")[0] : "Conta");
+      } else {
+        labelConta.textContent = "Entrar";
+      }
+    }
+
+    const syncCard = $("#sync-conta-card");
+    const syncTit = $("#sync-conta-titulo");
+    const syncDesc = $("#sync-conta-desc");
+    const btnSyncConta = $("#btn-sync-conta");
+    if (syncCard && syncTit && syncDesc && btnSyncConta) {
+      syncCard.classList.toggle("online-user", Boolean(user));
+      if (user) {
+        const who = profile?.nomeGuerra
+          ? `${profile.posto || ""} ${profile.nomeGuerra} (RE ${profile.matricula})`
+          : (user.displayName || user.email);
+        syncTit.textContent = admin ? `Conectado (Comando/Admin): ${who}` : `Conectado: ${who}`;
+        syncDesc.textContent = profile?.nomeGuerra
+          ? `Conta ${user.email} · Sincronização na nuvem habilitada.`
+          : `Conta ${user.email} · Complete seu cadastro funcional para vincular automaticamente seus autos.`;
+        btnSyncConta.textContent = profile?.nomeGuerra ? "👤 Meu Cadastro" : "✎ Completar Cadastro";
+      } else {
+        syncTit.textContent = "Conta do Agente não conectada";
+        syncDesc.textContent = "Entre com sua conta Google para enviar e consultar os autos na nuvem. Sem internet, tudo permanece salvo neste aparelho.";
+        btnSyncConta.textContent = "👤 Entrar / Cadastro";
+      }
+    }
+
+    const boxDeslog = $("#conta-deslogado");
+    const boxLog = $("#conta-logado");
+    if (boxDeslog && boxLog) {
+      boxDeslog.hidden = Boolean(user);
+      boxLog.hidden = !user;
+    }
+    if (user) {
+      const localAg = JSON.parse(localStorage.getItem("bpa-agente") || "{}");
+      if ($("#conta-user-nome")) $("#conta-user-nome").textContent = profile?.nomeGuerra ? `${profile.posto} ${profile.nomeGuerra}` : (user.displayName || "Agente");
+      if ($("#conta-user-email")) $("#conta-user-email").textContent = user.email;
+      const badge = $("#conta-role-badge");
+      if (badge) {
+        badge.textContent = admin ? "Admin / Comando" : "Agente";
+        badge.classList.toggle("admin", admin);
+      }
+      if ($("#contaPosto")) $("#contaPosto").value = profile?.posto || localAg.agentePosto || "Sd PM";
+      if ($("#contaNome")) $("#contaNome").value = profile?.nomeGuerra || localAg.agenteNome || "";
+      if ($("#contaMatricula")) $("#contaMatricula").value = profile?.matricula || localAg.agenteMatricula || "";
+      if ($("#contaUnidade")) $("#contaUnidade").value = profile?.unidade || localAg.unidade || "Batalhão de Polícia Ambiental";
+      if ($("#admin-agentes-box")) {
+        $("#admin-agentes-box").hidden = !admin;
+        if (admin && $("#modal-conta")?.open) carregarAgentesAdmin();
+      }
+    } else if ($("#admin-agentes-box")) {
+      $("#admin-agentes-box").hidden = true;
+    }
+  }
+
+  function showAuthFallback(res) {
+    const box = $("#auth-fallback");
+    const msg = $("#auth-fallback-msg");
+    const link = $("#auth-fallback-link");
+    if (!box || !msg || !link) return;
+    msg.textContent = res?.message || "Abra o aplicativo diretamente no navegador para entrar com Google.";
+    if (res?.fallbackUrl) {
+      link.href = res.fallbackUrl;
+      link.hidden = false;
+    } else {
+      link.hidden = true;
+    }
+    box.hidden = false;
+  }
+
+  function abrirModalConta() {
+    renderContaUI();
+    if ($("#auth-fallback")) $("#auth-fallback").hidden = true;
+    const dlg = $("#modal-conta");
+    if (dlg && !dlg.open) dlg.showModal();
+  }
+
+  async function carregarAgentesAdmin() {
+    const lista = $("#admin-agentes-lista");
+    if (!lista || !window.Cloud?.isAdmin?.()) return;
+    lista.innerHTML = `<small class="muted">Carregando agentes…</small>`;
+    try {
+      const agentes = await window.Cloud.listAgentes();
+      lista.innerHTML = agentes.length
+        ? agentes.map((ag) => `
+          <div class="agente-row">
+            <div>
+              <strong>${esc(ag.posto)} ${esc(ag.nomeGuerra)}</strong><br>
+              <span>RE ${esc(ag.matricula)} · ${esc(ag.unidade)}</span>
+            </div>
+            <span>${esc(ag.email)}</span>
+          </div>`).join("")
+        : `<small class="muted">Nenhum agente cadastrado ainda.</small>`;
+    } catch (err) {
+      lista.innerHTML = `<small class="field-msg err">${esc(err.message || "Falha ao listar agentes.")}</small>`;
+    }
+  }
+
+  $("#btn-conta")?.addEventListener("click", abrirModalConta);
+  $("#btn-sync-conta")?.addEventListener("click", abrirModalConta);
+  $("#btn-refresh-agentes")?.addEventListener("click", carregarAgentesAdmin);
+
+  $("#btn-google-signin")?.addEventListener("click", async () => {
+    if (!isOnline()) {
+      toast("Sem conexão com a internet. Conecte-se para entrar na conta.", true);
+      return;
+    }
+    if (!window.Cloud) {
+      toast("Serviço de conta indisponível neste momento.", true);
+      return;
+    }
+    const btn = $("#btn-google-signin");
+    btn.disabled = true;
+    if ($("#auth-fallback")) $("#auth-fallback").hidden = true;
+    try {
+      const res = await window.Cloud.signIn();
+      if (res.ok) {
+        toast("Sessão iniciada com sucesso.");
+      } else {
+        showAuthFallback(res);
+        toast(res.message || "Não foi possível entrar.", true);
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("#form-agente")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!window.Cloud?.getUser?.()) { toast("Entre com sua conta primeiro.", true); return; }
+    const btn = $("#btn-salvar-agente");
+    btn.disabled = true;
+    try {
+      const saved = await window.Cloud.saveProfile({
+        posto: $("#contaPosto").value,
+        nomeGuerra: $("#contaNome").value,
+        matricula: $("#contaMatricula").value,
+        unidade: $("#contaUnidade").value
+      });
+      if (saved && wiz.auto && currentRoute === "novo") {
+        if (!F("agenteNome").value) F("agenteNome").value = saved.nomeGuerra;
+        if (!F("agenteMatricula").value) F("agenteMatricula").value = saved.matricula;
+        if (saved.posto) F("agentePosto").value = saved.posto;
+      }
+      toast("Cadastro funcional salvo na nuvem.");
+      renderContaUI();
+    } catch (err) {
+      toast(err.message || "Falha ao salvar cadastro.", true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("#btn-logout")?.addEventListener("click", async () => {
+    try {
+      await window.Cloud?.signOut?.();
+      toast("Você saiu da sua conta.");
+      $("#modal-conta")?.close();
+    } catch (err) {
+      toast("Erro ao sair: " + (err.message || err), true);
+    }
+  });
+
+  window.addEventListener("bpa:auth-changed", () => {
+    renderContaUI();
+    if (currentRoute === "sync") renderSync();
+  });
+
+  // ======================================================================
   // Sincronização e exportação
   // ======================================================================
   async function renderSync() {
+    renderContaUI();
     const autos = await refreshCache();
     const pend = autos.filter((a) => a.status === "pendente");
     const ras = autos.filter((a) => a.status === "rascunho").length;
@@ -828,31 +1014,98 @@
   $("#btn-sync-all").addEventListener("click", async () => {
     await sincronizar(cacheAutos.filter((a) => a.status === "pendente").map((a) => a.id));
   });
+  $("#btn-cloud-pull")?.addEventListener("click", () => baixarDaNuvem({ silencioso: false }));
+
+  async function garantirLoginParaNuvem() {
+    if (!window.Cloud) {
+      toast("Serviço de nuvem indisponível offline.", true);
+      return false;
+    }
+    if (window.Cloud.getUser()) return true;
+    const res = await window.Cloud.signIn();
+    if (res.ok) return true;
+    abrirModalConta();
+    showAuthFallback(res);
+    toast(res.message || "Faça login com Google para continuar.", true);
+    return false;
+  }
 
   let sincronizando = false;
   async function sincronizar(ids) {
     if (!ids.length) return;
     if (!isOnline()) { toast("Sem conexão. Desative o modo campo ou aguarde sinal para sincronizar.", true); return; }
     if (sincronizando) return;
+    const autenticado = await garantirLoginParaNuvem();
+    if (!autenticado) return;
+
     sincronizando = true;
     let ok = 0;
     try {
       for (const id of ids) {
         const a = await DB.get(id);
         if (!a || a.status !== "pendente") continue;
-        toast(`Enviando ${a.numero}…`);
-        await sleep(450 + Math.random() * 400); // simulação de envio ao servidor
         if (!isOnline()) { toast("Conexão perdida durante o envio.", true); break; }
+        toast(`Enviando ${a.numero} para a nuvem…`);
+        const res = await window.Cloud.uploadAuto(a);
         a.status = "sincronizado";
-        a.sincronizadoEm = new Date().toISOString();
-        a.protocolo = `BPA-${new Date().getFullYear()}${String(Date.now()).slice(-8)}`;
+        a.sincronizadoEm = res.sincronizadoEm;
+        a.protocolo = res.protocolo;
+        a.ownerId = res.ownerId;
+        a.fotosCount = res.fotosCount;
+        a.cloudSynced = true;
         await DB.put(a);
+
+        // Se o agente ainda não tem perfil na nuvem, cria automaticamente a partir do auto.
+        if (!window.Cloud.getProfile() && a.f?.agenteNome && a.f?.agenteMatricula) {
+          window.Cloud.saveProfile({
+            posto: a.f.agentePosto || "Sd PM",
+            nomeGuerra: a.f.agenteNome,
+            matricula: a.f.agenteMatricula,
+            unidade: a.f.unidade || "Batalhão de Polícia Ambiental"
+          }).catch(() => {});
+        }
         ok++;
       }
-      if (ok) toast(`${ok} auto(s) sincronizado(s) com sucesso.`);
+      if (ok) toast(`${ok} auto(s) sincronizado(s) na nuvem com sucesso.`);
+    } catch (err) {
+      toast("Erro na sincronização: " + (err.message || err), true);
     } finally {
       sincronizando = false;
       currentRoute === "sync" ? renderSync() : renderPainel();
+    }
+  }
+
+  async function baixarDaNuvem({ silencioso = false } = {}) {
+    if (!isOnline()) {
+      if (!silencioso) toast("Sem conexão. Não é possível baixar autos da nuvem agora.", true);
+      return;
+    }
+    const autenticado = await garantirLoginParaNuvem();
+    if (!autenticado) return;
+    const btn = $("#btn-cloud-pull");
+    if (btn) btn.disabled = true;
+    try {
+      if (!silencioso) toast("Consultando autos na nuvem…");
+      const remotos = await window.Cloud.pullAutos();
+      let novos = 0;
+      for (const r of remotos) {
+        const local = await DB.get(r.id);
+        if (local && (local.status === "rascunho" || local.status === "pendente")) continue;
+        if (local?.fotos?.length && (!r.fotos || !r.fotos.length)) {
+          r.fotos = local.fotos;
+        }
+        await DB.put(r);
+        if (!local) novos++;
+      }
+      await refreshCache();
+      if (!silencioso) {
+        toast(remotos.length ? `Nuvem atualizada: ${remotos.length} auto(s) (${novos} novo(s) neste aparelho).` : "Nenhum auto encontrado na nuvem para esta conta.");
+      }
+      currentRoute === "sync" ? renderSync() : renderPainel();
+    } catch (err) {
+      if (!silencioso) toast("Falha ao consultar nuvem: " + (err.message || err), true);
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -1013,6 +1266,17 @@
     $("#via-conteudo").innerHTML = gerarVia(a);
     const dlg = $("#modal-via");
     if (!dlg.open) dlg.showModal();
+
+    if (a.cloudSynced && a.fotosCount > 0 && (!a.fotos || !a.fotos.length) && isOnline() && window.Cloud?.getUser?.()) {
+      window.Cloud.loadAutoFotos(a.id, a.ownerId).then(async (fotos) => {
+        if (!fotos.length) return;
+        a.fotos = fotos;
+        await DB.put(a);
+        if (viaAtual?.id === a.id && dlg.open) {
+          $("#via-conteudo").innerHTML = gerarVia(a);
+        }
+      }).catch(() => {});
+    }
   }
 
   function gerarHtmlImprimivel(markup, numero) {
@@ -1218,5 +1482,6 @@
   }
 
   renderNet();
+  renderContaUI();
   refreshCache().then(route);
 })();

@@ -1,0 +1,8 @@
+.git/
+.gitignore
+.env*
+firestore.rules
+firebase-blueprint.json
+.firebaserc
+*.md
+.DS_Store

@@ -1,19 +1,30 @@
 /* Service Worker — cache do app shell para operação offline em campo. */
-const CACHE = "bpa-aie-v8";
+const CACHE = "bpa-aie-v10";
 const SHELL = [
   "./",
   "./index.html",
   "./baixar.html",
-  "./css/styles.css?v=5",
+  "./css/styles.css?v=9",
   "./js/municipios.js",
   "./js/legislation.js?v=7",
   "./js/db.js",
-  "./js/app.js?v=8",
+  "./js/firebase-config.js",
+  "./js/cloud.js?v=9",
+  "./js/app.js?v=9",
   "./manifest.webmanifest",
   "./assets/brasao.png?v=5",
   "./assets/brasao.png",
   "./assets/icons/icon-192.png",
   "./assets/icons/icon-512.png"
+];
+
+const NO_CACHE_HOSTS = [
+  "firestore.googleapis.com",
+  "identitytoolkit.googleapis.com",
+  "securetoken.googleapis.com",
+  "firebase.googleapis.com",
+  "firebaseinstallations.googleapis.com",
+  "apis.google.com"
 ];
 
 self.addEventListener("install", (e) => {
@@ -32,13 +43,21 @@ self.addEventListener("activate", (e) => {
   })());
 });
 
-// Network-first com fallback para cache em requisições GET da mesma origem,
-// garantindo que atualizações (como o brasão oficial) apareçam imediatamente online
-// sem perder o funcionamento offline em campo.
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
-  const isSameOrigin = new URL(req.url).origin === self.location.origin;
+  const url = new URL(req.url);
+
+  // Nunca interceptar chamadas de API/autenticação ou iframes de login.
+  if (
+    NO_CACHE_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith("." + h)) ||
+    url.hostname.endsWith(".firebaseapp.com") ||
+    url.pathname.startsWith("/__/auth/")
+  ) {
+    return;
+  }
+
+  const isSameOrigin = url.origin === self.location.origin;
 
   if (isSameOrigin) {
     e.respondWith((async () => {
@@ -59,7 +78,7 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  // Stale-while-revalidate para recursos externos (ex.: Google Fonts)
+  // Stale-while-revalidate para recursos estáticos externos (ex.: Google Fonts e SDK).
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(req);

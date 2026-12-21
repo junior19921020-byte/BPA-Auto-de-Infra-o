@@ -403,3 +403,36 @@ dialog::backdrop { background: rgb(15 41 30 / .6); backdrop-filter: blur(2px); o
   .doc-fotos { grid-template-columns: repeat(4, 1fr) !important; }
   .doc-head img, .doc-title, .doc-sec h3, .doc-valor, .doc-aviso { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---------------- Conta / Autenticação / Nuvem ---------------- */
+.account-btn { max-width: 170px; overflow: hidden; }
+.account-btn #conta-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-btn.signed-in { border-color: rgb(251 191 36 / .65); background: rgb(217 119 6 / .24); }
+.conta-status-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; border-left: 4px solid var(--ambar); }
+.conta-status-card.online-user { border-left-color: var(--verde-600); background: #f4faf6; }
+.conta-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .75rem; padding-bottom: .6rem; border-bottom: 1px solid var(--borda); }
+.conta-head h1 { margin: 0; font-size: 1.05rem; color: var(--verde-900); }
+.conta-head form { margin: 0; }
+.conta-user { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .65rem .75rem; border-radius: 10px; background: var(--verde-100); border: 1px solid #c5ddd0; }
+.conta-user strong { display: block; color: var(--verde-900); font-size: .92rem; }
+.conta-user small { display: block; word-break: break-all; }
+.conta-badge { flex: none; padding: .2rem .55rem; border-radius: 999px; font-size: .7rem; font-weight: 700; text-transform: uppercase; background: var(--verde-800); color: #fff; }
+.conta-badge.admin { background: var(--ambar); color: #fff; }
+.auth-fallback { margin-top: .75rem; padding: .7rem; border-radius: 10px; background: var(--ambar-100); border: 1px solid #f59e0b; color: #78350f; }
+.admin-agentes-box { margin-top: 1rem; padding-top: .85rem; border-top: 1px solid var(--borda); }
+.agentes-list { display: grid; gap: .4rem; max-height: 200px; overflow-y: auto; }
+.agente-row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .5rem .65rem; border-radius: 8px; border: 1px solid var(--borda); background: #fff; font-size: .82rem; }
+.agente-row strong { color: var(--verde-900); }
+.agente-row span { color: var(--muted); font-size: .76rem; }
+@media (max-width: 639px) {
+  .topbar { gap: .4rem; padding-inline: .6rem; }
+  .brand { gap: .45rem; }
+  .brasao { width: 36px; height: 35px; }
+  .brand-text strong { font-size: .86rem; }
+  .brand-text span { display: none; }
+  #btn-install-app { display: none; }
+  .net-toggle { padding: .35rem .55rem; font-size: .72rem; }
+  .account-btn { max-width: 108px; }
+  #net-toggle .net-label { display: none; }
+  .kpi strong { font-size: clamp(1.02rem, 4.3vw, 1.3rem); white-space: nowrap; }
+}

@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=5">
+  <link rel="stylesheet" href="css/styles.css?v=9">
 </head>
 <body>
   <a class="skip" href="#main">Pular para o conteúdo</a>
@@ -33,6 +33,10 @@
       <button type="button" data-route="sync">Sincronização <span class="badge-count" data-pending-count hidden></span></button>
     </nav>
     <button type="button" class="net-toggle" id="btn-install-app" hidden title="Instalar aplicativo">⬇ Instalar</button>
+    <button type="button" class="net-toggle account-btn" id="btn-conta" title="Conta e cadastro do agente fiscalizador">
+      <span aria-hidden="true">👤</span>
+      <span id="conta-label">Entrar</span>
+    </button>
     <button type="button" class="net-toggle" id="net-toggle" aria-live="polite" title="Alternar/simular conectividade">
       <span class="net-dot" aria-hidden="true"></span>
       <span class="net-label">Online</span>
@@ -404,8 +408,16 @@
           <p class="muted" id="sync-resumo"></p>
         </div>
         <div class="actions">
+          <button type="button" class="btn btn-ghost" id="btn-cloud-pull">⬇ Baixar da Nuvem</button>
           <button type="button" class="btn btn-primary" id="btn-sync-all">⟳ Sincronizar todos os pendentes</button>
         </div>
+      </div>
+      <div class="card conta-status-card" id="sync-conta-card">
+        <div>
+          <strong id="sync-conta-titulo">Conta do Agente não conectada</strong>
+          <p class="muted" id="sync-conta-desc" style="margin:.15rem 0 0;font-size:.85rem;">Entre com sua conta Google para enviar e consultar os autos na nuvem. Sem internet, tudo permanece salvo neste aparelho.</p>
+        </div>
+        <button type="button" class="btn btn-amber btn-sm" id="btn-sync-conta">👤 Entrar / Cadastro</button>
       </div>
       <div class="card">
         <h2 class="h2">Fila de envio</h2>
@@ -456,6 +468,78 @@
     </form>
   </dialog>
 
+  <!-- ================= MODAL CONTA / CADASTRO DO AGENTE ================= -->
+  <dialog id="modal-conta" class="modal" closedby="any" aria-labelledby="conta-title">
+    <div class="conta-head">
+      <div class="modal-title">
+        <img class="modal-brasao" src="assets/brasao.png?v=5" alt="Brasão do Batalhão de Polícia Ambiental" width="28" height="27">
+        <h1 id="conta-title">Conta do Agente Fiscalizador</h1>
+      </div>
+      <form method="dialog"><button class="btn btn-ghost btn-sm" autofocus>Fechar</button></form>
+    </div>
+
+    <div id="conta-deslogado" class="conta-card">
+      <p class="muted" style="margin:.2rem 0 .85rem;font-size:.9rem;">
+        Entre com sua conta Google para vincular seu cadastro funcional (Posto/Graduação, Nome de Guerra e Matrícula/RE) e sincronizar os autos lavrados na nuvem.
+      </p>
+      <button type="button" class="btn btn-primary" id="btn-google-signin" style="width:100%;">
+        Entrar com Google
+      </button>
+      <div id="auth-fallback" class="auth-fallback" hidden>
+        <p id="auth-fallback-msg" style="margin:0 0 .5rem;font-size:.85rem;"></p>
+        <a id="auth-fallback-link" class="btn btn-amber btn-sm" href="#" target="_blank" rel="noopener noreferrer">Abrir no navegador para entrar</a>
+      </div>
+      <p class="muted" style="margin:.85rem 0 0;font-size:.78rem;">
+        Em campo sem sinal, continue lavrando normalmente: os autos ficam salvos neste aparelho e podem ser enviados depois.
+      </p>
+    </div>
+
+    <div id="conta-logado" class="conta-card" hidden>
+      <div class="conta-user">
+        <div>
+          <strong id="conta-user-nome">—</strong>
+          <small id="conta-user-email" class="muted"></small>
+        </div>
+        <span id="conta-role-badge" class="conta-badge">Agente</span>
+      </div>
+
+      <form id="form-agente" class="grid" style="margin-top:.85rem;">
+        <div class="col-12"><strong style="font-size:.9rem;color:var(--verde-900);">Cadastro Funcional do Agente</strong></div>
+        <label class="col-5">Posto/Graduação PM
+          <select name="contaPosto" id="contaPosto" required>
+            <option>Sd PM</option><option>Cb PM</option><option>3º Sgt PM</option><option>2º Sgt PM</option>
+            <option>1º Sgt PM</option><option>ST PM</option><option>Asp Of PM</option><option>2º Ten PM</option>
+            <option>1º Ten PM</option><option>Cap PM</option><option>Maj PM</option><option>Ten Cel PM</option><option>Cel PM</option>
+          </select>
+        </label>
+        <label class="col-7">Nome de guerra
+          <input name="contaNome" id="contaNome" required maxlength="80" placeholder="Ex.: SILVA">
+        </label>
+        <label class="col-5">Matrícula / RE
+          <input name="contaMatricula" id="contaMatricula" required maxlength="40" inputmode="numeric" placeholder="Ex.: 123456">
+        </label>
+        <label class="col-7">Unidade
+          <input name="contaUnidade" id="contaUnidade" required maxlength="120" value="Batalhão de Polícia Ambiental">
+        </label>
+        <div class="col-12 actions end" style="margin-top:.25rem;">
+          <button type="submit" class="btn btn-primary btn-sm" id="btn-salvar-agente">✔ Salvar cadastro</button>
+        </div>
+      </form>
+
+      <div id="admin-agentes-box" class="admin-agentes-box" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.5rem;">
+          <strong style="font-size:.88rem;color:var(--verde-900);">Agentes cadastrados no Batalhão</strong>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-agentes">Atualizar</button>
+        </div>
+        <div id="admin-agentes-lista" class="agentes-list"></div>
+      </div>
+
+      <div class="actions end" style="margin-top:1rem;padding-top:.75rem;border-top:1px solid var(--borda);">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Sair da conta</button>
+      </div>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Raiz exclusiva para impressão -->
@@ -464,6 +548,7 @@
   <script src="js/municipios.js"></script>
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
-  <script src="js/app.js?v=8"></script>
+  <script type="module" src="js/cloud.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>

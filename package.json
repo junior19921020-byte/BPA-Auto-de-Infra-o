@@ -1,0 +1,12 @@
+{
+  "name": "aie-bpa-pmma",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Auto de Infração Eletrônico em campo — Batalhão de Polícia Ambiental (PMMA)",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

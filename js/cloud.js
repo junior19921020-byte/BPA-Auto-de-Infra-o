@@ -1,0 +1,474 @@
+/*
+ * AI-e BPA — Camada de nuvem (autenticação de agentes e sincronização).
+ * Carrega o SDK web de forma assíncrona e tolerante a falhas para preservar
+ * integralmente o modo offline em campo.
+ */
+import firebaseConfig from "./firebase-config.js";
+
+const ADMIN_EMAIL = "junior19921020@gmail.com";
+const SDK_BASE = "https://www.gstatic.com/firebasejs/11.6.1";
+
+const OperationType = {
+  CREATE: "create",
+  UPDATE: "update",
+  DELETE: "delete",
+  LIST: "list",
+  GET: "get",
+  WRITE: "write"
+};
+
+let initPromise = null;
+let sdk = null; // { app, auth, db, fbAuth, fbStore }
+let currentUser = null;
+let currentProfile = null;
+let authReady = false;
+let initError = null;
+
+function notifyAuth() {
+  window.dispatchEvent(new CustomEvent("bpa:auth-changed", {
+    detail: {
+      ready: authReady,
+      user: getPublicUser(),
+      profile: currentProfile,
+      isAdmin: isAdmin(),
+      error: initError
+    }
+  }));
+}
+
+function getPublicUser() {
+  if (!currentUser) return null;
+  return {
+    uid: currentUser.uid,
+    email: currentUser.email || "",
+    emailVerified: Boolean(currentUser.emailVerified),
+    displayName: currentUser.displayName || "",
+    photoURL: currentUser.photoURL || ""
+  };
+}
+
+function isAdmin() {
+  return Boolean(
+    currentUser &&
+    currentUser.email === ADMIN_EMAIL &&
+    currentUser.emailVerified === true
+  );
+}
+
+function handleFirestoreError(error, operationType, path) {
+  const u = sdk?.auth?.currentUser || currentUser;
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: u?.uid || null,
+      email: u?.email || null,
+      emailVerified: u?.emailVerified ?? null,
+      isAnonymous: u?.isAnonymous ?? null,
+      tenantId: u?.tenantId || null,
+      providerInfo: (u?.providerData || []).map((p) => ({
+        providerId: p.providerId,
+        email: p.email
+      }))
+    }
+  };
+  console.error("Firestore Error: ", JSON.stringify(errInfo));
+  const err = new Error(
+    error?.code === "permission-denied"
+      ? "Permissão insuficiente para esta operação na nuvem."
+      : (error instanceof Error ? error.message : String(error))
+  );
+  err.code = error?.code || "";
+  err.details = errInfo;
+  throw err;
+}
+
+function cacheLocalAgente(profile) {
+  if (!profile) return;
+  try {
+    const prev = JSON.parse(localStorage.getItem("bpa-agente") || "{}");
+    localStorage.setItem("bpa-agente", JSON.stringify({
+      ...prev,
+      agentePosto: profile.posto || prev.agentePosto || "Sd PM",
+      agenteNome: profile.nomeGuerra || prev.agenteNome || "",
+      agenteMatricula: profile.matricula || prev.agenteMatricula || "",
+      unidade: profile.unidade || prev.unidade || "Batalhão de Polícia Ambiental",
+      perfil: profile.perfil || prev.perfil || "agente",
+      email: profile.email || prev.email || ""
+    }));
+  } catch { /* ignore storage quota errors */ }
+}
+
+function normalizeHostIfLoopback() {
+  const standaloneUrl = new URL(window.location.href);
+  if (standaloneUrl.hostname === "127.0.0.1") {
+    standaloneUrl.hostname = "localhost";
+    window.location.replace(standaloneUrl.toString());
+    return standaloneUrl.toString();
+  }
+  return standaloneUrl.toString();
+}
+
+function inEmbeddedPreview() {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+async function ensureInit() {
+  if (sdk) return sdk;
+  if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId || !firebaseConfig.firestoreDatabaseId) {
+    initError = "Configuração de nuvem ausente.";
+    authReady = true;
+    notifyAuth();
+    return null;
+  }
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    try {
+      const [fbApp, fbAuth, fbStore] = await Promise.all([
+        import(`${SDK_BASE}/firebase-app.js`),
+        import(`${SDK_BASE}/firebase-auth.js`),
+        import(`${SDK_BASE}/firebase-firestore.js`)
+      ]);
+
+      const app = fbApp.getApps().length
+        ? fbApp.getApp()
+        : fbApp.initializeApp(firebaseConfig);
+      const auth = fbAuth.getAuth(app);
+      const db = fbStore.getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+      sdk = { app, auth, db, fbAuth, fbStore };
+      initError = null;
+
+      fbAuth.onAuthStateChanged(auth, async (user) => {
+        currentUser = user || null;
+        currentProfile = null;
+        authReady = true;
+        if (user) {
+          try {
+            const ref = fbStore.doc(db, "agentes", user.uid);
+            const snap = await fbStore.getDoc(ref);
+            if (snap.exists()) {
+              currentProfile = snap.data();
+              cacheLocalAgente(currentProfile);
+            }
+          } catch (err) {
+            if (String(err?.message || "").toLowerCase().includes("missing or insufficient permissions")) {
+              try { handleFirestoreError(err, OperationType.GET, `agentes/${user.uid}`); } catch { /* logged */ }
+            }
+          }
+        }
+        notifyAuth();
+      });
+
+      return sdk;
+    } catch (err) {
+      initError = "Sem acesso ao serviço de nuvem neste momento (modo offline disponível).";
+      initPromise = null;
+      authReady = true;
+      notifyAuth();
+      return null;
+    }
+  })();
+
+  return initPromise;
+}
+
+async function signIn() {
+  const standaloneUrl = normalizeHostIfLoopback();
+  const s = await ensureInit();
+  if (!s) {
+    return { ok: false, offline: true, message: initError || "Serviço de nuvem indisponível offline." };
+  }
+  if (inEmbeddedPreview()) {
+    return {
+      ok: false,
+      fallbackUrl: standaloneUrl,
+      message: "O login Google precisa ser aberto diretamente no navegador."
+    };
+  }
+  try {
+    const provider = new s.fbAuth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const cred = await s.fbAuth.signInWithPopup(s.auth, provider);
+    currentUser = cred.user;
+    return { ok: true, user: getPublicUser() };
+  } catch (err) {
+    const code = err?.code || "";
+    const needsFallback = [
+      "auth/popup-blocked",
+      "auth/popup-closed-by-user",
+      "auth/cancelled-popup-request",
+      "auth/unauthorized-domain"
+    ].includes(code);
+    if (needsFallback) {
+      return {
+        ok: false,
+        code,
+        fallbackUrl: standaloneUrl,
+        message: code === "auth/unauthorized-domain"
+          ? "Este endereço ainda não está autorizado para login Google. Aguarde cerca de 1 minuto ou abra pelo link oficial."
+          : "Janela de login bloqueada ou fechada. Tente novamente ou abra no navegador."
+      };
+    }
+    return { ok: false, code, message: "Não foi possível entrar agora: " + (err?.message || code) };
+  }
+}
+
+async function signOut() {
+  const s = await ensureInit();
+  if (!s) return;
+  await s.fbAuth.signOut(s.auth);
+  currentUser = null;
+  currentProfile = null;
+  notifyAuth();
+}
+
+async function saveProfile({ posto, nomeGuerra, matricula, unidade }) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser) throw new Error("Faça login para salvar seu cadastro de agente.");
+  const u = s.auth.currentUser;
+  const path = `agentes/${u.uid}`;
+  const ref = s.fbStore.doc(s.db, "agentes", u.uid);
+
+  const clean = {
+    posto: (String(posto || "").trim() || "Sd PM").slice(0, 40),
+    nomeGuerra: String(nomeGuerra || "").trim().slice(0, 80),
+    matricula: String(matricula || "").trim().slice(0, 40),
+    unidade: (String(unidade || "").trim() || "Batalhão de Polícia Ambiental").slice(0, 120)
+  };
+  if (!clean.nomeGuerra || !clean.matricula) {
+    throw new Error("Informe o nome de guerra e a matrícula/RE.");
+  }
+
+  try {
+    const snap = await s.fbStore.getDoc(ref);
+    if (snap.exists()) {
+      await s.fbStore.updateDoc(ref, {
+        ...clean,
+        atualizadoEm: s.fbStore.serverTimestamp()
+      });
+      currentProfile = { ...snap.data(), ...clean };
+    } else {
+      const payload = {
+        uid: u.uid,
+        email: u.email,
+        ...clean,
+        perfil: "agente",
+        ativo: true,
+        criadoEm: s.fbStore.serverTimestamp(),
+        atualizadoEm: s.fbStore.serverTimestamp()
+      };
+      await s.fbStore.setDoc(ref, payload);
+      currentProfile = { ...payload };
+    }
+    cacheLocalAgente(currentProfile);
+    notifyAuth();
+    return currentProfile;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+async function listAgentes() {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isAdmin()) return [];
+  try {
+    const snap = await s.fbStore.getDocs(
+      s.fbStore.query(s.fbStore.collection(s.db, "agentes"), s.fbStore.limit(200))
+    );
+    return snap.docs
+      .map((d) => d.data())
+      .sort((a, b) => String(a.nomeGuerra || "").localeCompare(String(b.nomeGuerra || ""), "pt-BR"));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, "agentes");
+  }
+}
+
+function summarizeArtigo(auto) {
+  const f = auto.f || {};
+  if (f.modo === "municipal_manual") {
+    return `${f.artigoManual || ""} — ${f.leiMunicipal || ""}`.trim().slice(0, 300);
+  }
+  const art = (window.LEGISLACAO || []).find((x) => x.id === auto.artigoId);
+  if (!art) return "";
+  return `${art.artigo} — ${art.titulo}`.slice(0, 300);
+}
+
+async function uploadAuto(auto) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser) throw new Error("É necessário entrar com sua conta antes de sincronizar.");
+  const u = s.auth.currentUser;
+  const f = auto.f || {};
+  const fotos = Array.isArray(auto.fotos) ? auto.fotos.slice(0, 4) : [];
+  const protocolo = auto.protocolo || `BPA-${new Date().getFullYear()}${String(Date.now()).slice(-8)}`;
+  const syncIso = new Date().toISOString();
+
+  const clone = structuredClone(auto);
+  clone.fotos = [];
+  clone.status = "sincronizado";
+  clone.protocolo = protocolo;
+  clone.sincronizadoEm = syncIso;
+  clone.ownerId = u.uid;
+  clone.fotosCount = fotos.length;
+
+  const payloadJson = JSON.stringify(clone);
+  if (payloadJson.length > 395000) {
+    throw new Error("Os dados deste auto excedem o limite máximo de envio (400 KB sem fotos).");
+  }
+
+  const autoDoc = {
+    ownerId: u.uid,
+    id: String(auto.id).slice(0, 128),
+    numero: String(auto.numero || "").slice(0, 40),
+    protocolo: String(protocolo).slice(0, 60),
+    status: "sincronizado",
+    tipoDocumento: String(f.tipoDocumento || "Auto de Infração Ambiental").slice(0, 60),
+    dataHora: String(f.dataHora || "").slice(0, 40),
+    municipio: String(f.municipio || "").slice(0, 100),
+    regiao: String(auto.regiao || "").slice(0, 20),
+    uf: String(f.uf || "MA").slice(0, 5),
+    bioma: String(f.bioma || "").slice(0, 80),
+    autuadoNome: String(f.nome || "").slice(0, 200),
+    autuadoDocumento: String(f.documento || "").slice(0, 30),
+    modo: ["federal", "municipal_ilha", "municipal_manual"].includes(f.modo) ? f.modo : "federal",
+    artigoId: String(auto.artigoId || "").slice(0, 40),
+    enquadramentoResumo: summarizeArtigo(auto),
+    total: Math.max(0, Number(auto.total) || 0),
+    apreensaoAtivo: Boolean(f.apreensaoAtivo),
+    embargoAtivo: Boolean(f.embargoAtivo),
+    fotosCount: fotos.length,
+    agentePosto: String(f.agentePosto || "").slice(0, 40),
+    agenteNome: String(f.agenteNome || "").slice(0, 80),
+    agenteMatricula: String(f.agenteMatricula || "").slice(0, 40),
+    agenteEmail: String(u.email || "").slice(0, 320),
+    payloadJson,
+    criadoEm: s.fbStore.serverTimestamp(),
+    sincronizadoEm: s.fbStore.serverTimestamp()
+  };
+
+  const autoPath = `autos/${autoDoc.id}`;
+  try {
+    const autoRef = s.fbStore.doc(s.db, "autos", autoDoc.id);
+    try {
+      await s.fbStore.setDoc(autoRef, autoDoc);
+    } catch (createErr) {
+      if (createErr?.code === "permission-denied") {
+        const existing = await s.fbStore.getDoc(autoRef);
+        if (!existing.exists() || existing.data().ownerId !== u.uid) throw createErr;
+      } else {
+        throw createErr;
+      }
+    }
+
+    for (let i = 0; i < fotos.length; i++) {
+      const dataUrl = fotos[i];
+      if (typeof dataUrl !== "string" || !/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) continue;
+      if (dataUrl.length > 445000) continue;
+      const fotoId = `foto-${i}`;
+      const fotoRef = s.fbStore.doc(s.db, "autos", autoDoc.id, "fotos", fotoId);
+      try {
+        await s.fbStore.setDoc(fotoRef, {
+          ownerId: u.uid,
+          autoId: autoDoc.id,
+          ordem: i,
+          dataUrl,
+          criadoEm: s.fbStore.serverTimestamp()
+        });
+      } catch (fotoErr) {
+        if (fotoErr?.code !== "permission-denied") throw fotoErr;
+      }
+    }
+
+    return { protocolo, sincronizadoEm: syncIso, ownerId: u.uid, fotosCount: fotos.length };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, autoPath);
+  }
+}
+
+async function pullAutos() {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser) throw new Error("Faça login para baixar os autos da nuvem.");
+  const u = s.auth.currentUser;
+  try {
+    const col = s.fbStore.collection(s.db, "autos");
+    const q = isAdmin()
+      ? s.fbStore.query(col, s.fbStore.orderBy("sincronizadoEm", "desc"), s.fbStore.limit(200))
+      : s.fbStore.query(col, s.fbStore.where("ownerId", "==", u.uid), s.fbStore.limit(200));
+
+    const snap = await s.fbStore.getDocs(q);
+    const list = [];
+    for (const d of snap.docs) {
+      const data = d.data();
+      let parsed = null;
+      try {
+        parsed = JSON.parse(data.payloadJson);
+      } catch {
+        continue;
+      }
+      if (!parsed || !parsed.id) continue;
+      const syncDate = data.sincronizadoEm?.toDate ? data.sincronizadoEm.toDate().toISOString() : (parsed.sincronizadoEm || new Date().toISOString());
+      parsed.status = "sincronizado";
+      parsed.protocolo = data.protocolo || parsed.protocolo;
+      parsed.sincronizadoEm = syncDate;
+      parsed.ownerId = data.ownerId;
+      parsed.fotosCount = Number(data.fotosCount) || 0;
+      parsed.cloudSynced = true;
+      if (!Array.isArray(parsed.fotos)) parsed.fotos = [];
+      list.push(parsed);
+    }
+    return list.sort((a, b) => String(b.sincronizadoEm || "").localeCompare(String(a.sincronizadoEm || "")));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, "autos");
+  }
+}
+
+async function loadAutoFotos(autoId, ownerId) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser) return [];
+  const u = s.auth.currentUser;
+  const path = `autos/${autoId}/fotos`;
+  try {
+    const col = s.fbStore.collection(s.db, "autos", autoId, "fotos");
+    const q = isAdmin()
+      ? s.fbStore.query(col, s.fbStore.limit(4))
+      : s.fbStore.query(col, s.fbStore.where("ownerId", "==", u.uid), s.fbStore.limit(4));
+    const snap = await s.fbStore.getDocs(q);
+    return snap.docs
+      .map((d) => d.data())
+      .sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
+      .map((f) => f.dataUrl)
+      .filter(Boolean);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+window.Cloud = {
+  isReady: () => authReady,
+  getError: () => initError,
+  getUser: getPublicUser,
+  getProfile: () => currentProfile,
+  isAdmin,
+  ensureInit,
+  signIn,
+  signOut,
+  saveProfile,
+  listAgentes,
+  uploadAuto,
+  pullAutos,
+  loadAutoFotos
+};
+
+// Inicialização não-bloqueante (preserva operação offline instantânea).
+if (navigator.onLine) {
+  ensureInit();
+} else {
+  authReady = true;
+  notifyAuth();
+}

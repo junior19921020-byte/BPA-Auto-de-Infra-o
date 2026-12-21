@@ -1,0 +1,248 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   Collection agentes (ID: Firebase Auth UID) ->
+//     uid: string (required, immutable, == doc ID, <= 128)
+//     email: string (required, immutable, valid email, <= 320)
+//     posto: string (required, 1..40)
+//     nomeGuerra: string (required, 1..80)
+//     matricula: string (required, 1..40)
+//     unidade: string (required, 1..120)
+//     perfil: string (required, 'agente' on create, immutable for non-admin, <= 20)
+//     ativo: bool (required, true on create, immutable for non-admin)
+//     criadoEm: timestamp (required, immutable, == request.time on create)
+//     atualizadoEm: timestamp (required, == request.time)
+//
+//   Collection autos (ID: auto UUID) ->
+//     ownerId: string (required, immutable, == request.auth.uid on create, <= 128)
+//     id: string (required, immutable, == doc ID, <= 128)
+//     numero: string (required, immutable, 1..40)
+//     protocolo: string (required, immutable, 1..60)
+//     status: string (required, 'sincronizado' on create, <= 20)
+//     tipoDocumento: string (required, 1..60)
+//     dataHora: string (required, <= 40)
+//     municipio: string (required, <= 100)
+//     regiao: string (required, <= 20)
+//     uf: string (required, <= 5)
+//     bioma: string (required, <= 80)
+//     autuadoNome: string (required, <= 200)
+//     autuadoDocumento: string (required, <= 30)
+//     modo: string (required, <= 30)
+//     artigoId: string (required, <= 40)
+//     enquadramentoResumo: string (required, <= 300)
+//     total: number (required, >= 0, <= 1000000000)
+//     apreensaoAtivo: bool (required)
+//     embargoAtivo: bool (required)
+//     fotosCount: int (required, 0..4)
+//     agentePosto: string (required, <= 40)
+//     agenteNome: string (required, <= 80)
+//     agenteMatricula: string (required, <= 40)
+//     agenteEmail: string (required, immutable, valid email, <= 320)
+//     payloadJson: string (required, 2..400000)
+//     criadoEm: timestamp (required, immutable, == request.time on create)
+//     sincronizadoEm: timestamp (required, immutable, == request.time on create)
+//
+//   Subcollection autos/{autoId}/fotos (ID: foto-0..foto-3) ->
+//     ownerId: string (required, immutable, == request.auth.uid and parent auto ownerId, <= 128)
+//     autoId: string (required, immutable, == parent autoId, <= 128)
+//     ordem: int (required, 0..3)
+//     dataUrl: string (required, data:image/ prefix, <= 450000)
+//     criadoEm: timestamp (required, == request.time on create)
+//
+// Access Matrix:
+//   agentes/{userId}:
+//     get: owner or admin
+//     list: admin only
+//     create: owner (verified email, perfil == 'agente', ativo == true, uid == userId)
+//     update: owner (cannot change uid, email, criadoEm, perfil, ativo) or admin (cannot change uid, email, criadoEm)
+//     delete: admin only
+//   autos/{autoId}:
+//     get, list: owner (resource.data.ownerId == request.auth.uid) or admin
+//     create: authenticated owner with verified email matching agenteEmail
+//     update: admin only (cannot change ownerId, id, numero, protocolo, agenteEmail, criadoEm, sincronizadoEm)
+//     delete: admin only
+//   autos/{autoId}/fotos/{fotoId}:
+//     get, list: owner (resource.data.ownerId == request.auth.uid) or admin
+//     create: authenticated owner of existing parent auto
+//     update: denied
+//     delete: admin only
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email == 'junior19921020@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 320
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidAgente(data) {
+      return hasRequiredFields([
+          'uid', 'email', 'posto', 'nomeGuerra', 'matricula',
+          'unidade', 'perfil', 'ativo', 'criadoEm', 'atualizadoEm'
+        ])
+        && hasOnlyAllowedFields([
+          'uid', 'email', 'posto', 'nomeGuerra', 'matricula',
+          'unidade', 'perfil', 'ativo', 'criadoEm', 'atualizadoEm'
+        ])
+        && isBoundedString(data.uid, 1, 128)
+        && isValidEmail(data.email)
+        && isBoundedString(data.posto, 1, 40)
+        && isBoundedString(data.nomeGuerra, 1, 80)
+        && isBoundedString(data.matricula, 1, 40)
+        && isBoundedString(data.unidade, 1, 120)
+        && data.perfil in ['agente', 'admin']
+        && data.ativo is bool
+        && data.criadoEm is timestamp
+        && data.atualizadoEm is timestamp;
+    }
+
+    function isValidAuto(data) {
+      return hasRequiredFields([
+          'ownerId', 'id', 'numero', 'protocolo', 'status',
+          'tipoDocumento', 'dataHora', 'municipio', 'regiao', 'uf',
+          'bioma', 'autuadoNome', 'autuadoDocumento', 'modo',
+          'artigoId', 'enquadramentoResumo', 'total', 'apreensaoAtivo',
+          'embargoAtivo', 'fotosCount', 'agentePosto', 'agenteNome',
+          'agenteMatricula', 'agenteEmail', 'payloadJson',
+          'criadoEm', 'sincronizadoEm'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId', 'id', 'numero', 'protocolo', 'status',
+          'tipoDocumento', 'dataHora', 'municipio', 'regiao', 'uf',
+          'bioma', 'autuadoNome', 'autuadoDocumento', 'modo',
+          'artigoId', 'enquadramentoResumo', 'total', 'apreensaoAtivo',
+          'embargoAtivo', 'fotosCount', 'agentePosto', 'agenteNome',
+          'agenteMatricula', 'agenteEmail', 'payloadJson',
+          'criadoEm', 'sincronizadoEm'
+        ])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.id, 1, 128)
+        && isBoundedString(data.numero, 1, 40)
+        && isBoundedString(data.protocolo, 1, 60)
+        && data.status in ['sincronizado']
+        && isBoundedString(data.tipoDocumento, 1, 60)
+        && isBoundedString(data.dataHora, 0, 40)
+        && isBoundedString(data.municipio, 0, 100)
+        && isBoundedString(data.regiao, 0, 20)
+        && isBoundedString(data.uf, 0, 5)
+        && isBoundedString(data.bioma, 0, 80)
+        && isBoundedString(data.autuadoNome, 0, 200)
+        && isBoundedString(data.autuadoDocumento, 0, 30)
+        && data.modo in ['federal', 'municipal_ilha', 'municipal_manual']
+        && isBoundedString(data.artigoId, 0, 40)
+        && isBoundedString(data.enquadramentoResumo, 0, 300)
+        && data.total is number && data.total >= 0 && data.total <= 1000000000
+        && data.apreensaoAtivo is bool
+        && data.embargoAtivo is bool
+        && data.fotosCount is int && data.fotosCount >= 0 && data.fotosCount <= 4
+        && isBoundedString(data.agentePosto, 0, 40)
+        && isBoundedString(data.agenteNome, 0, 80)
+        && isBoundedString(data.agenteMatricula, 0, 40)
+        && isValidEmail(data.agenteEmail)
+        && isBoundedString(data.payloadJson, 2, 400000)
+        && data.criadoEm is timestamp
+        && data.sincronizadoEm is timestamp;
+    }
+
+    function isValidFoto(data) {
+      return hasRequiredFields(['ownerId', 'autoId', 'ordem', 'dataUrl', 'criadoEm'])
+        && hasOnlyAllowedFields(['ownerId', 'autoId', 'ordem', 'dataUrl', 'criadoEm'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.autoId, 1, 128)
+        && data.ordem is int && data.ordem >= 0 && data.ordem <= 3
+        && isBoundedString(data.dataUrl, 20, 450000)
+        && data.dataUrl.matches("^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$")
+        && data.criadoEm is timestamp;
+    }
+
+    match /agentes/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && request.auth.token.email_verified == true
+        && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.perfil == 'agente'
+        && request.resource.data.ativo == true
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.atualizadoEm == request.time
+        && isValidAgente(request.resource.data);
+      allow update: if isValidAgente(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid', 'email', 'criadoEm'])
+        && request.resource.data.atualizadoEm == request.time
+        && (
+          (isOwner(userId) && areImmutableFieldsUnchanged(['perfil', 'ativo']))
+          || isAdmin()
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /autos/{autoId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated()
+        && request.auth.token.email_verified == true
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.id == autoId
+        && request.resource.data.agenteEmail == request.auth.token.email
+        && request.resource.data.status == 'sincronizado'
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.sincronizadoEm == request.time
+        && isValidAuto(request.resource.data);
+      allow update: if isAdmin()
+        && isValidAuto(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'id', 'numero', 'protocolo', 'agenteEmail', 'criadoEm', 'sincronizadoEm']);
+      allow delete: if isAdmin();
+
+      match /fotos/{fotoId} {
+        allow get, list: if isAuthenticated()
+          && (resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isAuthenticated()
+          && fotoId in ['foto-0', 'foto-1', 'foto-2', 'foto-3']
+          && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.autoId == autoId
+          && exists(/databases/$(database)/documents/autos/$(autoId))
+          && get(/databases/$(database)/documents/autos/$(autoId)).data.ownerId == request.auth.uid
+          && request.resource.data.criadoEm == request.time
+          && isValidFoto(request.resource.data);
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

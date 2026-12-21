@@ -1,0 +1,90 @@
+{
+  "entities": {
+    "Agente": {
+      "title": "Agente Fiscalizador",
+      "description": "Cadastro do policial militar ambiental autenticado no AI-e BPA.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "UID do Firebase Auth (igual ao ID do documento).", "maxLength": 128 },
+        "email": { "type": "string", "description": "E-mail verificado da conta Google do agente.", "maxLength": 320 },
+        "posto": { "type": "string", "description": "Posto ou graduação PM.", "maxLength": 40 },
+        "nomeGuerra": { "type": "string", "description": "Nome de guerra do agente.", "maxLength": 80 },
+        "matricula": { "type": "string", "description": "Matrícula / RE do policial militar.", "maxLength": 40 },
+        "unidade": { "type": "string", "description": "Unidade policial militar.", "maxLength": 120 },
+        "perfil": { "type": "string", "description": "Papel do usuário (agente).", "maxLength": 20 },
+        "ativo": { "type": "boolean", "description": "Indica se o cadastro está ativo." },
+        "criadoEm": { "type": "string", "format": "date-time", "description": "Timestamp de criação (serverTimestamp)." },
+        "atualizadoEm": { "type": "string", "format": "date-time", "description": "Timestamp da última atualização (serverTimestamp)." }
+      },
+      "required": ["uid", "email", "posto", "nomeGuerra", "matricula", "unidade", "perfil", "ativo", "criadoEm", "atualizadoEm"]
+    },
+    "AutoInfracao": {
+      "title": "Auto de Infração Ambiental",
+      "description": "Registro sincronizado de auto/advertência/notificação lavrado em campo (sem fotos binárias no documento principal).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "UID do agente responsável pela lavratura.", "maxLength": 128 },
+        "id": { "type": "string", "description": "ID único do auto (igual ao ID do documento).", "maxLength": 128 },
+        "numero": { "type": "string", "description": "Numeração PMA-AAAA-XXXXXX.", "maxLength": 40 },
+        "protocolo": { "type": "string", "description": "Protocolo de sincronização BPA-AAAANNNNNNNN.", "maxLength": 60 },
+        "status": { "type": "string", "description": "Status na nuvem (sincronizado).", "maxLength": 20 },
+        "tipoDocumento": { "type": "string", "description": "Tipo do documento oficial.", "maxLength": 60 },
+        "dataHora": { "type": "string", "description": "Data/hora da lavratura (ISO local).", "maxLength": 40 },
+        "municipio": { "type": "string", "description": "Município do Maranhão.", "maxLength": 100 },
+        "regiao": { "type": "string", "description": "Código da região (ilha ou interior).", "maxLength": 20 },
+        "uf": { "type": "string", "description": "Unidade Federativa.", "maxLength": 5 },
+        "bioma": { "type": "string", "description": "Bioma da ocorrência.", "maxLength": 80 },
+        "autuadoNome": { "type": "string", "description": "Nome ou razão social do autuado.", "maxLength": 200 },
+        "autuadoDocumento": { "type": "string", "description": "CPF ou CNPJ do autuado.", "maxLength": 30 },
+        "modo": { "type": "string", "description": "Modo de enquadramento.", "maxLength": 30 },
+        "artigoId": { "type": "string", "description": "ID do artigo no catálogo embarcado (vazio se manual).", "maxLength": 40 },
+        "enquadramentoResumo": { "type": "string", "description": "Resumo textual do enquadramento.", "maxLength": 300 },
+        "total": { "type": "number", "description": "Valor total da multa em reais." },
+        "apreensaoAtivo": { "type": "boolean", "description": "Indica se há Termo de Apreensão vinculado." },
+        "embargoAtivo": { "type": "boolean", "description": "Indica se há Termo de Embargo vinculado." },
+        "fotosCount": { "type": "number", "description": "Quantidade de fotos anexadas na subcoleção (0 a 4)." },
+        "agentePosto": { "type": "string", "description": "Posto/Graduação do agente autuador.", "maxLength": 40 },
+        "agenteNome": { "type": "string", "description": "Nome de guerra do agente autuador.", "maxLength": 80 },
+        "agenteMatricula": { "type": "string", "description": "Matrícula/RE do agente autuador.", "maxLength": 40 },
+        "agenteEmail": { "type": "string", "description": "E-mail verificado do agente que sincronizou.", "maxLength": 320 },
+        "payloadJson": { "type": "string", "description": "Cópia serializada JSON do auto completo (sem array fotos).", "maxLength": 400000 },
+        "criadoEm": { "type": "string", "format": "date-time", "description": "Timestamp de criação na nuvem (serverTimestamp)." },
+        "sincronizadoEm": { "type": "string", "format": "date-time", "description": "Timestamp de sincronização na nuvem (serverTimestamp)." }
+      },
+      "required": [
+        "ownerId", "id", "numero", "protocolo", "status", "tipoDocumento", "dataHora",
+        "municipio", "regiao", "uf", "bioma", "autuadoNome", "autuadoDocumento", "modo",
+        "artigoId", "enquadramentoResumo", "total", "apreensaoAtivo", "embargoAtivo",
+        "fotosCount", "agentePosto", "agenteNome", "agenteMatricula", "agenteEmail",
+        "payloadJson", "criadoEm", "sincronizadoEm"
+      ]
+    },
+    "AutoFoto": {
+      "title": "Foto de Evidência do Auto",
+      "description": "Imagem comprimida em JPEG dataURL vinculada ao auto de infração (máx. 4 por auto).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "UID do agente proprietário do auto.", "maxLength": 128 },
+        "autoId": { "type": "string", "description": "ID do auto pai.", "maxLength": 128 },
+        "ordem": { "type": "number", "description": "Índice da foto (0 a 3)." },
+        "dataUrl": { "type": "string", "description": "Data URL JPEG comprimida.", "maxLength": 450000 },
+        "criadoEm": { "type": "string", "format": "date-time", "description": "Timestamp de envio (serverTimestamp)." }
+      },
+      "required": ["ownerId", "autoId", "ordem", "dataUrl", "criadoEm"]
+    }
+  },
+  "firestore": {
+    "/agentes/{userId}": {
+      "schema": "Agente",
+      "description": "Perfis dos agentes fiscalizadores cadastrados."
+    },
+    "/autos/{autoId}": {
+      "schema": "AutoInfracao",
+      "description": "Autos de infração sincronizados na nuvem."
+    },
+    "/autos/{autoId}/fotos/{fotoId}": {
+      "schema": "AutoFoto",
+      "description": "Fotos de evidência armazenadas em subcoleção para respeitar o limite de 1 MiB por documento."
+    }
+  }
+}

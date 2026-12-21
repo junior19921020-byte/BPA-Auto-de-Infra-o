@@ -257,7 +257,9 @@
       const hint = document.getElementById("install-hint");
       const btnCopy = document.getElementById("btn-copy");
       const swStatus = document.getElementById("sw-status");
-      const installUrl = document.getElementById("install-url").textContent.trim();
+      const installUrlEl = document.getElementById("install-url");
+      const installUrl = location.protocol.startsWith("http") ? window.location.href : installUrlEl.textContent.trim();
+      if (location.protocol.startsWith("http")) installUrlEl.textContent = installUrl;
       let deferredPrompt = null;
 
       const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
