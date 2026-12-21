@@ -80,14 +80,9 @@
   function maskCEP(v) { return digits(v).slice(0, 8).replace(/^(\d{5})(\d)/, "$1-$2"); }
 
   // ======================================================================
-  // Brasão (PNG oficial com fallback para SVG provisório)
+  // Brasão oficial (PNG transparente com fallback SVG na tag <img>)
   // ======================================================================
-  let BRASAO = "assets/brasao.svg";
-  (function () {
-    const img = new Image();
-    img.onload = () => { BRASAO = "assets/brasao.png"; };
-    img.src = "assets/brasao.png";
-  })();
+  const BRASAO = "assets/brasao.png";
 
   // ======================================================================
   // Municípios / região
@@ -895,7 +890,7 @@
     return `<article class="doc">
       ${a.status === "rascunho" ? `<div class="doc-watermark">RASCUNHO — DOCUMENTO SEM VALIDADE OFICIAL</div>` : ""}
       <header class="doc-head">
-        <img src="${BRASAO}" alt="Brasão do Batalhão de Polícia Ambiental">
+        <img src="${BRASAO}" alt="Brasão do Batalhão de Polícia Ambiental" onerror="this.onerror=null;this.src='assets/brasao.svg'">
         <div class="inst">
           <div>Estado do Maranhão · Secretaria de Estado da Segurança Pública</div>
           <div>Polícia Militar do Maranhão — PMMA</div>

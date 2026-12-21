@@ -1,5 +1,5 @@
 /* Service Worker — cache do app shell para operação offline em campo. */
-const CACHE = "bpa-aie-v1";
+const CACHE = "bpa-aie-v2";
 const SHELL = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const SHELL = [
   "./js/db.js",
   "./js/app.js",
   "./manifest.webmanifest",
+  "./assets/brasao.png",
   "./assets/brasao.svg"
 ];
 
@@ -16,8 +17,6 @@ self.addEventListener("install", (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
     await c.addAll(SHELL);
-    // Brasão oficial é opcional (pode ainda não ter sido adicionado ao projeto)
-    try { await c.add("./assets/brasao.png"); } catch { /* usa SVG provisório */ }
     self.skipWaiting();
   })());
 });
