@@ -7,12 +7,12 @@
   <meta name="description" content="Auto de Infração Eletrônico em campo — Batalhão de Polícia Ambiental da Polícia Militar do Maranhão.">
   <meta name="theme-color" content="#0f291e">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="assets/brasao.png" type="image/png">
-  <link rel="apple-touch-icon" href="assets/brasao.png">
+  <link rel="icon" href="assets/brasao.png?v=3" type="image/png">
+  <link rel="apple-touch-icon" href="assets/brasao.png?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=3">
 </head>
 <body>
   <a class="skip" href="#main">Pular para o conteúdo</a>
@@ -20,7 +20,7 @@
   <!-- ================= CABEÇALHO ================= -->
   <header class="topbar">
     <div class="brand">
-      <img class="brasao" src="assets/brasao.png" alt="Brasão do Batalhão de Polícia Ambiental" width="44" height="43"
+      <img class="brasao" src="assets/brasao.png?v=3" alt="Brasão do Batalhão de Polícia Ambiental" width="44" height="43"
            onerror="this.onerror=null;this.src='assets/brasao.svg'">
       <div class="brand-text">
         <strong>Batalhão de Polícia Ambiental</strong>
@@ -433,7 +433,11 @@
   <!-- ================= MODAL VIA OFICIAL ================= -->
   <dialog id="modal-via" class="modal modal-lg" closedby="any" aria-labelledby="via-title">
     <div class="modal-bar">
-      <h1 id="via-title">Via Oficial</h1>
+      <div class="modal-title">
+        <img class="modal-brasao" src="assets/brasao.png?v=3" alt="Brasão do Batalhão de Polícia Ambiental" width="28" height="27"
+             onerror="this.onerror=null;this.src='assets/brasao.svg'">
+        <h1 id="via-title">Via Oficial</h1>
+      </div>
       <div class="actions">
         <button type="button" class="btn btn-amber btn-sm" id="btn-print">🖨 Imprimir / Salvar PDF</button>
         <form method="dialog"><button class="btn btn-ghost btn-sm" autofocus>Fechar</button></form>
@@ -460,6 +464,6 @@
   <script src="js/municipios.js"></script>
   <script src="js/legislation.js"></script>
   <script src="js/db.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/app.js?v=3"></script>
 </body>
 </html>

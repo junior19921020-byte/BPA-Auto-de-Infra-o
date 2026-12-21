@@ -82,7 +82,7 @@
   // ======================================================================
   // Brasão oficial (PNG transparente com fallback SVG na tag <img>)
   // ======================================================================
-  const BRASAO = "assets/brasao.png";
+  const BRASAO = "assets/brasao.png?v=3";
 
   // ======================================================================
   // Municípios / região
@@ -890,14 +890,14 @@
     return `<article class="doc">
       ${a.status === "rascunho" ? `<div class="doc-watermark">RASCUNHO — DOCUMENTO SEM VALIDADE OFICIAL</div>` : ""}
       <header class="doc-head">
-        <img src="${BRASAO}" alt="Brasão do Batalhão de Polícia Ambiental" onerror="this.onerror=null;this.src='assets/brasao.svg'">
+        <img class="doc-brasao" src="${BRASAO}" alt="Brasão do Batalhão de Polícia Ambiental" width="82" height="80" onerror="this.onerror=null;this.src='assets/brasao.svg'">
         <div class="inst">
           <div>Estado do Maranhão · Secretaria de Estado da Segurança Pública</div>
           <div>Polícia Militar do Maranhão — PMMA</div>
           <strong>Batalhão de Polícia Ambiental</strong>
           <div>Via Oficial · Autuação Eletrônica em Campo (AI-e)</div>
         </div>
-        <div></div>
+        <div class="doc-head-spacer"></div>
       </header>
 
       <div class="doc-title"><h2>${esc(f.tipoDocumento)}</h2><span class="n">Nº ${esc(a.numero)}</span></div>
@@ -987,7 +987,10 @@
   $("#btn-print").addEventListener("click", () => {
     $("#print-root").innerHTML = $("#via-conteudo").innerHTML;
     const imgs = $$("#print-root img");
-    Promise.all(imgs.map((i) => i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))).then(() => window.print());
+    Promise.all(imgs.map((i) => {
+      const loaded = i.complete ? Promise.resolve() : new Promise((r) => { i.onload = i.onerror = r; });
+      return loaded.then(() => (i.decode ? i.decode().catch(() => {}) : undefined));
+    })).then(() => window.print());
   });
   window.addEventListener("afterprint", () => { $("#print-root").innerHTML = ""; });
 
