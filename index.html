@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AI-e BPA — Batalhão de Polícia Ambiental (PMMA)</title>
+  <meta name="description" content="Auto de Infração Eletrônico em campo — Batalhão de Polícia Ambiental da Polícia Militar do Maranhão.">
+  <meta name="theme-color" content="#0f291e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/brasao.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/brasao.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Pular para o conteúdo</a>
+
+  <!-- ================= CABEÇALHO ================= -->
+  <header class="topbar">
+    <div class="brand">
+      <img class="brasao" src="assets/brasao.png" alt="Brasão do Batalhão de Polícia Ambiental" width="44" height="50"
+           onerror="this.onerror=null;this.src='assets/brasao.svg'">
+      <div class="brand-text">
+        <strong>Batalhão de Polícia Ambiental</strong>
+        <span>Polícia Militar do Maranhão — PMMA · AI-e</span>
+      </div>
+    </div>
+    <nav class="nav-desktop" aria-label="Navegação principal">
+      <a href="#/painel" data-route="painel">Painel</a>
+      <a href="#/novo" data-route="novo">Lavrar Auto</a>
+      <a href="#/legislacao" data-route="legislacao">Legislação</a>
+      <a href="#/sync" data-route="sync">Sincronização <span class="badge-count" data-pending-count hidden></span></a>
+    </nav>
+    <button type="button" class="net-toggle" id="net-toggle" aria-live="polite" title="Alternar/simular conectividade">
+      <span class="net-dot" aria-hidden="true"></span>
+      <span class="net-label">Online</span>
+    </button>
+  </header>
+
+  <main id="main" tabindex="-1">
+
+    <!-- ================= PAINEL ================= -->
+    <section class="view" id="view-painel" data-view="painel">
+      <div class="page-head">
+        <div>
+          <h1>Painel Operacional</h1>
+          <p class="muted">Autos de infração lavrados neste dispositivo.</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-ghost" id="btn-demo">Carregar Exemplo Demonstrativo</button>
+          <a class="btn btn-primary" href="#/novo">+ Lavrar Novo Auto</a>
+        </div>
+      </div>
+
+      <div class="kpis">
+        <article class="kpi"><span class="kpi-label">Autos Registrados</span><strong id="kpi-total">0</strong></article>
+        <article class="kpi kpi-warn"><span class="kpi-label">Pendentes de Sincronização</span><strong id="kpi-pend">0</strong></article>
+        <article class="kpi"><span class="kpi-label">Termos Vinculados (Apreensão/Embargo)</span><strong id="kpi-termos">0</strong></article>
+        <article class="kpi kpi-money"><span class="kpi-label">Valor Total Autuado</span><strong id="kpi-valor">R$ 0,00</strong></article>
+      </div>
+
+      <div class="filters">
+        <label class="search">
+          <span class="sr-only">Buscar</span>
+          <input type="search" id="f-busca" placeholder="Buscar nº do auto, autuado, município ou artigo…" autocomplete="off">
+        </label>
+        <label>
+          <span class="sr-only">Status</span>
+          <select id="f-status">
+            <option value="">Todos os status</option>
+            <option value="rascunho">Rascunho</option>
+            <option value="pendente">Pendente</option>
+            <option value="sincronizado">Sincronizado</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="lista-autos" class="lista"></div>
+    </section>
+
+    <!-- ================= ASSISTENTE DE LAVRATURA ================= -->
+    <section class="view" id="view-novo" data-view="novo" hidden>
+      <div class="page-head">
+        <div>
+          <h1 id="wiz-title">Lavrar Novo Auto</h1>
+          <p class="muted"><span id="wiz-numero">—</span> · <span id="wiz-status-label">Novo</span></p>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-ghost" id="btn-rascunho">Salvar Rascunho</button>
+        </div>
+      </div>
+
+      <ol class="stepper" id="stepper">
+        <li><button type="button" data-step="1"><span>1</span> Documento e Local</button></li>
+        <li><button type="button" data-step="2"><span>2</span> Autuado</button></li>
+        <li><button type="button" data-step="3"><span>3</span> Enquadramento</button></li>
+        <li><button type="button" data-step="4"><span>4</span> Termos e Assinaturas</button></li>
+      </ol>
+
+      <form id="form-auto" novalidate autocomplete="off">
+        <!-- ---------- ETAPA 1 ---------- -->
+        <fieldset class="step card" data-step="1">
+          <legend>Etapa 1 — Documento e Local</legend>
+          <div class="grid">
+            <label class="col-6">Tipo de documento
+              <select name="tipoDocumento" required>
+                <option>Auto de Infração Ambiental</option>
+                <option>Auto de Advertência</option>
+                <option>Termo de Notificação</option>
+              </select>
+            </label>
+            <label class="col-3">Número
+              <input name="numero" readonly class="mono">
+            </label>
+            <label class="col-3">Data/hora da lavratura
+              <input type="datetime-local" name="dataHora" required>
+            </label>
+            <label class="col-6">Unidade
+              <input name="unidade" value="Batalhão de Polícia Ambiental" readonly>
+            </label>
+            <label class="col-2">UF
+              <input name="uf" value="MA" maxlength="2" required>
+            </label>
+            <label class="col-4">Bioma
+              <select name="bioma">
+                <option>Amazônia</option>
+                <option>Cerrado</option>
+                <option>Caatinga</option>
+                <option>Zona Costeira e Marinha (Manguezal/Restinga)</option>
+              </select>
+            </label>
+            <label class="col-6">Município
+              <input name="municipio" list="dl-municipios" required placeholder="Digite e selecione o município">
+              <datalist id="dl-municipios"></datalist>
+            </label>
+            <div class="col-6 regiao-box">
+              <span class="label-like">Região detectada</span>
+              <div id="regiao-badge" class="regiao regiao-none">Informe o município</div>
+            </div>
+            <label class="col-4">Latitude (decimal)
+              <input name="latitude" inputmode="decimal" placeholder="-2.529722">
+            </label>
+            <label class="col-4">Longitude (decimal)
+              <input name="longitude" inputmode="decimal" placeholder="-44.302778">
+            </label>
+            <div class="col-4 gps-box">
+              <button type="button" class="btn btn-amber" id="btn-gps">📍 Capturar GPS</button>
+              <small id="gps-info" class="muted"></small>
+            </div>
+            <label class="col-8">Endereço / Ponto de referência
+              <input name="referencia" placeholder="Ex.: Estrada da Raposa, km 4, próximo ao igarapé">
+            </label>
+            <label class="col-4">Nº CAR (opcional)
+              <input name="car" placeholder="MA-0000000-XXXX…">
+            </label>
+          </div>
+        </fieldset>
+
+        <!-- ---------- ETAPA 2 ---------- -->
+        <fieldset class="step card" data-step="2" hidden>
+          <legend>Etapa 2 — Identificação do Autuado</legend>
+          <div class="segmented" role="radiogroup" aria-label="Tipo de pessoa">
+            <label><input type="radio" name="tipoPessoa" value="PF" checked> Pessoa Física (CPF)</label>
+            <label><input type="radio" name="tipoPessoa" value="PJ"> Pessoa Jurídica (CNPJ)</label>
+          </div>
+          <div class="grid">
+            <label class="col-8"><span data-pf>Nome completo</span><span data-pj hidden>Razão social</span>
+              <input name="nome" required autocomplete="off">
+            </label>
+            <label class="col-4"><span data-pf>CPF</span><span data-pj hidden>CNPJ</span>
+              <input name="documento" required inputmode="numeric" class="mono">
+              <small class="field-msg" id="doc-msg"></small>
+            </label>
+            <label class="col-4"><span data-pf>RG / Órgão emissor</span><span data-pj hidden>Inscrição Estadual</span>
+              <input name="rgIe">
+            </label>
+            <label class="col-4">Telefone
+              <input name="telefone" type="tel" inputmode="tel" placeholder="(98) 9 0000-0000">
+            </label>
+            <label class="col-4">E-mail
+              <input name="email" type="email" inputmode="email">
+            </label>
+            <label class="col-3">CEP
+              <input name="cep" inputmode="numeric" placeholder="65000-000">
+            </label>
+            <label class="col-7">Logradouro
+              <input name="logradouro">
+            </label>
+            <label class="col-2">Nº
+              <input name="numeroEnd">
+            </label>
+            <label class="col-5">Bairro
+              <input name="bairro">
+            </label>
+            <label class="col-5">Cidade
+              <input name="cidadeEnd" list="dl-municipios">
+            </label>
+            <label class="col-2">UF
+              <input name="ufEnd" maxlength="2" value="MA">
+            </label>
+          </div>
+        </fieldset>
+
+        <!-- ---------- ETAPA 3 ---------- -->
+        <fieldset class="step card" data-step="3" hidden>
+          <legend>Etapa 3 — Enquadramento Legal e Cálculo da Multa</legend>
+
+          <div class="modos" role="radiogroup" aria-label="Modo de enquadramento">
+            <label class="modo">
+              <input type="radio" name="modo" value="federal" checked>
+              <strong>Automático — Federal / Estadual (MA)</strong>
+              <small>Decreto nº 6.514/2008 c/c Lei Estadual nº 5.405/1992 · rito IN SEMA nº 01/2024</small>
+            </label>
+            <label class="modo" id="modo-ilha">
+              <input type="radio" name="modo" value="municipal_ilha">
+              <strong>Automático — Municipal (Grande Ilha)</strong>
+              <small>Lei Municipal nº 7.031/2022 (São Luís) — Poluição Sonora</small>
+              <em class="modo-lock" data-lock-ilha>Disponível somente para municípios da Grande Ilha</em>
+            </label>
+            <label class="modo" id="modo-manual">
+              <input type="radio" name="modo" value="municipal_manual">
+              <strong>Manual — Infração Municipal</strong>
+              <small>Fora da Grande Ilha: lei/código municipal informado pelo agente</small>
+              <em class="modo-lock" data-lock-manual>Disponível somente fora da Grande Ilha</em>
+            </label>
+          </div>
+
+          <div id="painel-auto">
+            <label class="search">
+              <span class="sr-only">Buscar artigo</span>
+              <input type="search" id="busca-artigo" placeholder="Busca rápida: ex. pesca, madeira, motosserra, fogo, som…" autocomplete="off">
+            </label>
+            <div id="lista-artigos" class="artigos" role="radiogroup" aria-label="Artigos"></div>
+          </div>
+
+          <div id="painel-manual" hidden>
+            <div class="grid">
+              <label class="col-6">Lei / Código Municipal
+                <input name="leiMunicipal" placeholder="Ex.: Lei Municipal nº 123/2019 — Código Ambiental de Imperatriz">
+              </label>
+              <label class="col-6">Artigo / Parágrafo / Inciso
+                <input name="artigoManual" placeholder="Ex.: Art. 45, §2º, inciso III">
+              </label>
+              <label class="col-8">Descrição do tipo infracional
+                <input name="tipoManual" placeholder="Ex.: Lançamento de resíduos em via pública">
+              </label>
+              <label class="col-4">Valor arbitrado (R$)
+                <input name="valorManual" type="number" min="0" step="0.01" inputmode="decimal">
+              </label>
+            </div>
+          </div>
+
+          <div id="calc-box" class="calc card-inner" hidden>
+            <div class="calc-head">
+              <div>
+                <span class="label-like">Dispositivo selecionado</span>
+                <strong id="calc-artigo">—</strong>
+                <small id="calc-faixa" class="muted"></small>
+              </div>
+            </div>
+            <div class="grid" id="calc-inputs">
+              <label class="col-4" data-calc="quantidade"><span id="calc-q-label">Quantidade</span>
+                <input name="quantidade" type="number" min="0" step="any" value="1" inputmode="decimal">
+              </label>
+              <label class="col-4" data-calc="valorBase"><span id="calc-b-label">Valor base arbitrado (R$)</span>
+                <input name="valorBase" type="number" min="0" step="0.01" inputmode="decimal">
+              </label>
+              <label class="col-4" data-calc="acrescimo">Acréscimo unitário (R$)
+                <input name="acrescimo" type="number" min="0" step="0.01" inputmode="decimal">
+              </label>
+            </div>
+            <p id="calc-nota" class="nota" hidden></p>
+          </div>
+
+          <div class="total-box">
+            <div>
+              <span class="label-like">Valor total da multa</span>
+              <strong id="calc-total">R$ 0,00</strong>
+            </div>
+            <small id="calc-memoria" class="muted"></small>
+          </div>
+
+          <label class="full">Descrição circunstanciada da conduta
+            <textarea name="descricao" rows="5" required placeholder="Descreva o fato: o quê, quando, onde, como, quantidades, espécies, petrechos e circunstâncias agravantes/atenuantes."></textarea>
+          </label>
+        </fieldset>
+
+        <!-- ---------- ETAPA 4 ---------- -->
+        <fieldset class="step card" data-step="4" hidden>
+          <legend>Etapa 4 — Termos Vinculados, Evidências e Assinaturas</legend>
+
+          <section class="sub">
+            <label class="check"><input type="checkbox" name="apreensaoAtivo"> <strong>Termo de Apreensão / Depósito</strong></label>
+            <div id="apreensao-box" hidden>
+              <div id="itens-apreensao" class="itens"></div>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-add-item">+ Adicionar bem/animal/equipamento</button>
+              <label class="full">Fiel depositário / local de depósito
+                <input name="depositario" placeholder="Ex.: Sede do BPA — São Luís / CETAS">
+              </label>
+            </div>
+          </section>
+
+          <section class="sub">
+            <label class="check"><input type="checkbox" name="embargoAtivo"> <strong>Termo de Embargo / Interdição</strong></label>
+            <div id="embargo-box" class="grid" hidden>
+              <label class="col-3">Área embargada (ha)
+                <input name="embargoArea" type="number" min="0" step="0.0001" inputmode="decimal">
+              </label>
+              <label class="col-9">Descrição da área/atividade interditada
+                <input name="embargoDescricao" placeholder="Ex.: Supressão de vegetação em APP às margens do Rio Itapecuru">
+              </label>
+            </div>
+          </section>
+
+          <section class="sub">
+            <h3>Registro Fotográfico <small class="muted">(até 4 fotos)</small></h3>
+            <label class="btn btn-ghost btn-sm file-btn">📷 Anexar fotos
+              <input type="file" id="input-fotos" accept="image/*" multiple>
+            </label>
+            <div id="fotos-preview" class="fotos"></div>
+          </section>
+
+          <section class="sub">
+            <h3>Agente Autuador</h3>
+            <div class="grid">
+              <label class="col-4">Posto/Graduação PM
+                <select name="agentePosto">
+                  <option>Sd PM</option><option>Cb PM</option><option>3º Sgt PM</option><option>2º Sgt PM</option>
+                  <option>1º Sgt PM</option><option>ST PM</option><option>Asp Of PM</option><option>2º Ten PM</option>
+                  <option>1º Ten PM</option><option>Cap PM</option><option>Maj PM</option><option>Ten Cel PM</option><option>Cel PM</option>
+                </select>
+              </label>
+              <label class="col-4">Nome de guerra
+                <input name="agenteNome" required>
+              </label>
+              <label class="col-4">Matrícula / RE
+                <input name="agenteMatricula" required inputmode="numeric">
+              </label>
+            </div>
+          </section>
+
+          <section class="sub">
+            <h3>Assinaturas Digitais</h3>
+            <div class="assinaturas">
+              <div class="sig">
+                <div class="sig-head"><span>Agente autuador</span><button type="button" class="btn-link" data-clear="agente">Limpar</button></div>
+                <canvas id="sig-agente" aria-label="Quadro de assinatura do agente"></canvas>
+              </div>
+              <div class="sig" id="sig-autuado-wrap">
+                <div class="sig-head"><span>Autuado</span><button type="button" class="btn-link" data-clear="autuado">Limpar</button></div>
+                <canvas id="sig-autuado" aria-label="Quadro de assinatura do autuado"></canvas>
+              </div>
+            </div>
+            <label class="check"><input type="checkbox" name="recusa"> Autuado recusou-se a assinar</label>
+            <div id="testemunhas-box" class="grid" hidden>
+              <label class="col-6">Testemunha 1 — Nome
+                <input name="test1Nome">
+              </label>
+              <label class="col-6">Testemunha 1 — CPF/RG
+                <input name="test1Doc">
+              </label>
+              <label class="col-6">Testemunha 2 — Nome
+                <input name="test2Nome">
+              </label>
+              <label class="col-6">Testemunha 2 — CPF/RG
+                <input name="test2Doc">
+              </label>
+            </div>
+          </section>
+        </fieldset>
+
+        <div class="wiz-nav">
+          <button type="button" class="btn btn-ghost" id="btn-voltar">← Voltar</button>
+          <div class="spacer"></div>
+          <button type="button" class="btn btn-primary" id="btn-proximo">Próximo →</button>
+          <button type="button" class="btn btn-amber" id="btn-finalizar" hidden>✔ Finalizar Auto</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ================= LEGISLAÇÃO ================= -->
+    <section class="view" id="view-legislacao" data-view="legislacao" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Legislação Embarcada</h1>
+          <p class="muted">Decreto nº 6.514/2008 · Lei Estadual nº 5.405/1992 · IN SEMA nº 01/2024 · Lei Municipal nº 7.031/2022</p>
+        </div>
+      </div>
+      <label class="search">
+        <span class="sr-only">Buscar na legislação</span>
+        <input type="search" id="leg-busca" placeholder="Buscar artigo, conduta ou palavra-chave…" autocomplete="off">
+      </label>
+      <div class="chips" id="leg-chips" role="group" aria-label="Filtrar por categoria"></div>
+      <div id="leg-lista" class="leg-lista"></div>
+    </section>
+
+    <!-- ================= SINCRONIZAÇÃO ================= -->
+    <section class="view" id="view-sync" data-view="sync" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Sincronização e Exportação</h1>
+          <p class="muted" id="sync-resumo"></p>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="btn-sync-all">⟳ Sincronizar todos os pendentes</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2 class="h2">Fila de envio</h2>
+        <div id="sync-lista" class="lista"></div>
+      </div>
+      <div class="card">
+        <h2 class="h2">Exportar base local</h2>
+        <p class="muted">Gera arquivos com todos os autos armazenados neste dispositivo.</p>
+        <div class="actions">
+          <button type="button" class="btn btn-ghost" id="btn-csv">⬇ Exportar CSV</button>
+          <button type="button" class="btn btn-ghost" id="btn-json">⬇ Exportar JSON</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= NAVEGAÇÃO INFERIOR (MOBILE) ================= -->
+  <nav class="nav-bottom" aria-label="Navegação principal (celular)">
+    <a href="#/painel" data-route="painel"><span aria-hidden="true">▦</span>Painel</a>
+    <a href="#/novo" data-route="novo"><span aria-hidden="true">✎</span>Lavrar</a>
+    <a href="#/legislacao" data-route="legislacao"><span aria-hidden="true">§</span>Legislação</a>
+    <a href="#/sync" data-route="sync"><span aria-hidden="true">⟳</span>Sync <span class="badge-count" data-pending-count hidden></span></a>
+  </nav>
+
+  <!-- ================= MODAL VIA OFICIAL ================= -->
+  <dialog id="modal-via" class="modal modal-lg" closedby="any" aria-labelledby="via-title">
+    <div class="modal-bar">
+      <h1 id="via-title">Via Oficial</h1>
+      <div class="actions">
+        <button type="button" class="btn btn-amber btn-sm" id="btn-print">🖨 Imprimir / Salvar PDF</button>
+        <form method="dialog"><button class="btn btn-ghost btn-sm" autofocus>Fechar</button></form>
+      </div>
+    </div>
+    <div id="via-conteudo" class="via-wrap"></div>
+  </dialog>
+
+  <!-- ================= MODAL CONFIRMAÇÃO ================= -->
+  <dialog id="modal-confirm" class="modal" aria-labelledby="confirm-title">
+    <h1 id="confirm-title">Excluir auto?</h1>
+    <p id="confirm-msg"></p>
+    <form method="dialog" class="actions end">
+      <button value="cancel" class="btn btn-ghost" autofocus>Cancelar</button>
+      <button value="ok" class="btn btn-danger">Excluir</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Raiz exclusiva para impressão -->
+  <div id="print-root" aria-hidden="true"></div>
+
+  <script src="js/municipios.js"></script>
+  <script src="js/legislation.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
