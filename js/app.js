@@ -158,7 +158,7 @@
         tipoPessoa: "PF", ufEnd: "MA", modo: "federal", quantidade: 1,
         agentePosto: agente.agentePosto || "Sd PM", agenteNome: agente.agenteNome || "", agenteMatricula: agente.agenteMatricula || ""
       },
-      artigoId: null, enquadramentos: [], itens: [], fotos: [], sig: { agente: null, autuado: null },
+      artigoId: null, enquadramentos: [], itens: [], fotos: [], docsAutuado: [], sig: { agente: null, autuado: null },
       total: 0, memoria: "", regiao: ""
     };
   }
@@ -471,7 +471,8 @@
     atualizarModo(false);
     renderEnquadramentos();
     recalcular();
-    renderItens(); renderFotos();
+    if (!Array.isArray(auto.docsAutuado)) auto.docsAutuado = [];
+    renderItens(); renderFotos(); renderDocsAutuado();
     toggleTermos();
     sigs.agente.set(auto.sig?.agente || null);
     sigs.autuado.set(auto.sig?.autuado || null);
@@ -1374,6 +1375,54 @@
   $("#fotos-preview").addEventListener("click", (e) => {
     const b = e.target.closest("[data-rmfoto]");
     if (b) { wiz.auto.fotos.splice(Number(b.dataset.rmfoto), 1); renderFotos(); wiz.dirty = true; }
+  });
+
+  // Documentos do Autuado (Etapa 2 — exclusivos da Via dos Agentes)
+  function renderDocsAutuado() {
+    const el = $("#docs-autuado-preview");
+    if (!el) return;
+    const docs = wiz.auto?.docsAutuado || [];
+    el.innerHTML = docs.map((d, i) => `
+      <div class="doc-anexo-card" data-doc-idx="${i}">
+        <img src="${esc(d.dataUrl)}" alt="${esc(d.tipo || `Documento ${i + 1}`)}">
+        <button type="button" class="doc-rm" data-rmdoc="${i}" aria-label="Remover documento ${i + 1}">✕</button>
+        <span class="tag">${esc(d.tipo || "Documento")}</span>
+        <input type="text" data-doc-desc="${i}" maxlength="120" value="${esc(d.descricao || "")}" placeholder="Observação (opcional, ex.: frente)">
+      </div>`).join("");
+  }
+  $("#input-docs-autuado")?.addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!wiz.auto) return;
+    if (!Array.isArray(wiz.auto.docsAutuado)) wiz.auto.docsAutuado = [];
+    const livres = 4 - wiz.auto.docsAutuado.length;
+    if (livres <= 0) { toast("Limite de 4 documentos do autuado atingido.", true); return; }
+    if (files.length > livres) toast(`Apenas ${livres} documento(s) adicionado(s) — limite de 4.`, true);
+    const tipo = $("#doc-autuado-tipo")?.value || "Documento";
+    for (const f of files.slice(0, livres)) {
+      try {
+        const dataUrl = await comprimirImagem(f, 1100, 0.72);
+        wiz.auto.docsAutuado.push({ tipo, descricao: "", dataUrl });
+      } catch {
+        toast("Não foi possível ler uma das imagens do documento.", true);
+      }
+    }
+    wiz.dirty = true;
+    renderDocsAutuado();
+  });
+  $("#docs-autuado-preview")?.addEventListener("input", (e) => {
+    const idx = e.target.dataset?.docDesc;
+    if (idx === undefined || !wiz.auto?.docsAutuado?.[Number(idx)]) return;
+    wiz.auto.docsAutuado[Number(idx)].descricao = e.target.value;
+    wiz.dirty = true;
+  });
+  $("#docs-autuado-preview")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-rmdoc]");
+    if (b && wiz.auto?.docsAutuado) {
+      wiz.auto.docsAutuado.splice(Number(b.dataset.rmdoc), 1);
+      renderDocsAutuado();
+      wiz.dirty = true;
+    }
   });
 
   // Assinaturas
@@ -2336,6 +2385,9 @@
         if (local?.fotos?.length && (!r.fotos || !r.fotos.length)) {
           r.fotos = local.fotos;
         }
+        if (local?.docsAutuado?.length && (!r.docsAutuado || !r.docsAutuado.length)) {
+          r.docsAutuado = local.docsAutuado;
+        }
         await DB.put(r);
         if (!local) novos++;
       }
@@ -2401,7 +2453,8 @@
   // ======================================================================
   // Via Oficial
   // ======================================================================
-  function gerarVia(a) {
+  function gerarVia(a, { modoVia = "autuado" } = {}) {
+    const isAgentes = modoVia === "agentes";
     const f = a.f || {};
     const enqs = normalizarEnquadramentos(a);
     const prim = enqs[0] || null;
@@ -2454,7 +2507,7 @@
           <div>Estado do Maranhão · Secretaria de Estado da Segurança Pública</div>
           <div>Polícia Militar do Maranhão — PMMA</div>
           <strong>Batalhão de Polícia Ambiental</strong>
-          <div>Via Oficial · Autuação Eletrônica em Campo (AI-e)</div>
+          <div>${isAgentes ? "Via dos Agentes / Processo (BPA) · Autuação Eletrônica em Campo (AI-e)" : "Via do Autuado · Autuação Eletrônica em Campo (AI-e)"}</div>
         </div>
         <div class="doc-head-spacer"></div>
       </header>
@@ -2521,29 +2574,111 @@
         <span>Status: ${esc(statusLabel[a.status])}${a.protocolo ? ` · Protocolo ${esc(a.protocolo)} em ${esc(fmtDataHora(a.sincronizadoEm))}` : ""}</span>
         <span>Emitido em ${new Date().toLocaleString("pt-BR")} · AI-e BPA/PMMA</span>
       </footer>
+      ${isAgentes ? ((a.docsAutuado || []).length ? `
+      <section class="doc-sec doc-anexo-page">
+        <h3>Anexo — Documentos do Autuado (Uso Interno / Processo BPA)</h3>
+        <div class="doc-text"><small>Auto Nº ${esc(a.numero)} · Autuado: ${esc(f.nome || "—")} (${pj ? "CNPJ" : "CPF"} ${esc(f.documento || "—")})</small></div>
+        <div class="doc-docs-grid">
+          ${a.docsAutuado.map((d, i) => `
+            <figure class="doc-doc-item">
+              <img src="${esc(d.dataUrl)}" alt="${esc(d.tipo || `Documento ${i + 1}`)}">
+              <figcaption><b>${i + 1}. ${esc(d.tipo || "Documento")}</b>${d.descricao ? ` — ${esc(d.descricao)}` : ""}</figcaption>
+            </figure>`).join("")}
+        </div>
+      </section>` : `
+      <section class="doc-sec doc-anexo-page">
+        <h3>Anexo — Documentos do Autuado (Uso Interno / Processo BPA)</h3>
+        <div class="doc-text"><small>Nenhum documento pessoal do autuado foi anexado na Etapa 2.</small></div>
+      </section>`) : ""}
     </article>`;
   }
 
   let viaAtual = null;
+  let viaModoAtual = "autuado";
+
+  function renderViaAtual() {
+    if (!viaAtual) return;
+    const isAgentes = viaModoAtual === "agentes";
+    $("#via-title").textContent = `${isAgentes ? "Via dos Agentes" : "Via do Autuado"} — ${viaAtual.numero}`;
+    $$("#via-tabs [data-via-mode]").forEach((btn) => {
+      btn.setAttribute("aria-selected", String(btn.dataset.viaMode === viaModoAtual));
+    });
+    const docsCount = (viaAtual.docsAutuado?.length || viaAtual.docsAutuadoCount || 0);
+    const badge = $("#via-docs-badge");
+    if (badge) {
+      badge.textContent = String(docsCount);
+      badge.hidden = docsCount === 0;
+    }
+    $("#via-conteudo").innerHTML = gerarVia(viaAtual, { modoVia: viaModoAtual });
+  }
+
   function abrirVia(a) {
     if (!a) return;
     viaAtual = a;
-    $("#via-title").textContent = `Via Oficial — ${a.numero}`;
-    $("#via-conteudo").innerHTML = gerarVia(a);
+    viaModoAtual = "autuado";
+    renderViaAtual();
     const dlg = $("#modal-via");
     if (!dlg.open) dlg.showModal();
 
-    if (a.cloudSynced && a.fotosCount > 0 && (!a.fotos || !a.fotos.length) && isOnline() && window.Cloud?.getUser?.()) {
-      window.Cloud.loadAutoFotos(a.id, a.ownerId).then(async (fotos) => {
-        if (!fotos.length) return;
-        a.fotos = fotos;
-        await DB.put(a);
-        if (viaAtual?.id === a.id && dlg.open) {
-          $("#via-conteudo").innerHTML = gerarVia(a);
-        }
-      }).catch(() => {});
+    if (a.cloudSynced && isOnline() && window.Cloud?.getUser?.()) {
+      if (a.fotosCount > 0 && (!a.fotos || !a.fotos.length)) {
+        window.Cloud.loadAutoFotos(a.id, a.ownerId).then(async (fotos) => {
+          if (!fotos.length) return;
+          a.fotos = fotos;
+          await DB.put(a);
+          if (viaAtual?.id === a.id && dlg.open) renderViaAtual();
+        }).catch(() => {});
+      }
+      if (a.docsAutuadoCount > 0 && (!a.docsAutuado || !a.docsAutuado.length) && window.Cloud.loadAutoDocsAutuado) {
+        window.Cloud.loadAutoDocsAutuado(a.id).then(async (docs) => {
+          if (!docs.length) return;
+          a.docsAutuado = docs;
+          await DB.put(a);
+          if (viaAtual?.id === a.id && dlg.open) renderViaAtual();
+        }).catch(() => {});
+      }
     }
   }
+
+  $("#via-tabs")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-via-mode]");
+    if (!btn || !viaAtual) return;
+    viaModoAtual = btn.dataset.viaMode === "agentes" ? "agentes" : "autuado";
+    renderViaAtual();
+  });
+
+  $("#btn-pdf-via")?.addEventListener("click", async () => {
+    if (!viaAtual) return;
+    if (!isOnline()) {
+      toast("Conecte-se à internet para baixar o PDF do servidor (ou use Imprimir / Salvar PDF).", true);
+      return;
+    }
+    const btn = $("#btn-pdf-via");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Gerando PDF…"; }
+    try {
+      const modo = viaModoAtual === "agentes" ? "agentes" : "autuado";
+      const resp = await fetch("/api/pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ auto: prepararAutoParaPdf(viaAtual, { incluirDocs: modo === "agentes" }), modoVia: modo })
+      });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData?.error || "Falha ao gerar o PDF oficial.");
+      }
+      const blob = await resp.blob();
+      const safeNum = String(viaAtual.numero || "bpa").replace(/[^A-Za-z0-9_-]/g, "") || "bpa";
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement("a"), { href: url, download: `via-${modo}-${safeNum}.pdf` });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast(`PDF (${modo === "agentes" ? "Via dos Agentes" : "Via do Autuado"}) baixado.`);
+    } catch (err) {
+      toast(err?.message || "Erro ao gerar o PDF.", true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "📥 Baixar PDF desta via"; }
+    }
+  });
 
   function gerarHtmlImprimivel(markup, numero) {
     const corpo = brasaoDataUrl ? markup.replaceAll(BRASAO, brasaoDataUrl) : markup;
@@ -2590,6 +2725,11 @@
     .doc-enq-sub { display: block; font-size: 7.5pt; color: #4b5563; margin-top: 2px; }
     .doc-fotos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px 8px; }
     .doc-fotos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border: 1px solid #94a3a0; }
+    .doc-anexo-page { margin-top: 12px; }
+    .doc-docs-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 8px; }
+    .doc-doc-item { margin: 0; padding: 6px; border: 1px solid #cbd5d1; border-radius: 4px; background: #fff; text-align: center; break-inside: avoid; }
+    .doc-doc-item img { width: 100%; max-height: 240px; object-fit: contain; background: #f9fafb; display: block; }
+    .doc-doc-item figcaption { margin-top: 5px; font-size: 8pt; color: #1f2937; line-height: 1.25; }
     .doc-sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 8px; }
     .doc-sig { text-align: center; font-size: 8.5pt; }
     .doc-sig img { height: 70px; max-width: 100%; object-fit: contain; display: block; margin: 0 auto; }
@@ -2603,6 +2743,8 @@
       .print-bar { display: none !important; }
       .wrap { padding: 0; }
       .doc { padding: 0; max-width: none; box-shadow: none; font-size: 9.5pt; }
+      .doc-anexo-page { break-before: page; page-break-before: always; margin-top: 0; }
+      .doc-docs-grid { grid-template-columns: repeat(2, 1fr) !important; }
       .doc-head img, .doc-title, .doc-sec h3, .doc-valor, .doc-aviso { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
   </style>
@@ -2632,8 +2774,8 @@
       window.removeEventListener("beforeprint", onBeforePrint);
       if (!printStarted) {
         const num = viaAtual?.numero || "bpa";
-        baixar(`via-oficial-${num}.html`, gerarHtmlImprimivel(markup, num), "text/html;charset=utf-8");
-        toast("Impressão bloqueada neste visualizador — Via Oficial salva em HTML pronta para imprimir/PDF.");
+        baixar(`via-${viaModoAtual}-${num}.html`, gerarHtmlImprimivel(markup, num), "text/html;charset=utf-8");
+        toast("Impressão bloqueada neste visualizador — Via salva em HTML pronta para imprimir/PDF.");
       }
     }, 300);
   });
@@ -2690,9 +2832,10 @@
     return txt.length > 1450 ? txt.slice(0, 1447) + "…" : txt;
   }
 
-  function prepararAutoParaPdf(a) {
+  function prepararAutoParaPdf(a, { incluirDocs = false } = {}) {
     const clone = structuredClone(a);
     clone.enquadramentos = structuredClone(normalizarEnquadramentos(a));
+    if (!incluirDocs) clone.docsAutuado = [];
     return clone;
   }
 
@@ -2724,7 +2867,7 @@
     destEl.classList.remove("invalid");
     assuntoEl.value = montarAssuntoEmail(a);
     corpoEl.value = montarCorpoEmail(a);
-    if (pdfNameEl) pdfNameEl.textContent = `via-oficial-${safeNum}.pdf`;
+    if (pdfNameEl) pdfNameEl.textContent = `via-autuado-${safeNum}.pdf`;
     if (sendBtn) {
       sendBtn.disabled = false;
       sendBtn.textContent = "✉️ Enviar PDF agora";
@@ -2767,7 +2910,7 @@
       if (a.f.email !== dest) {
         a.f.email = dest;
         await DB.put(structuredClone(a));
-        $("#via-conteudo").innerHTML = gerarVia(a);
+        renderViaAtual();
         await refreshCache();
       }
     }
@@ -2816,7 +2959,7 @@
           to: dados.dest,
           subject: dados.assunto,
           message: dados.corpo,
-          auto: prepararAutoParaPdf(viaAtual)
+          auto: prepararAutoParaPdf(viaAtual, { incluirDocs: false })
         })
       });
       const resJson = await resp.json().catch(() => ({}));
@@ -2831,7 +2974,7 @@
           await DB.put(existe);
         }
       } catch { /* ignore */ }
-      mostrarStatusEmail(`✔ PDF ${resJson.filename || "via-oficial.pdf"} enviado para ${resJson.to || dados.dest} em ${fmtDataHora(viaAtual.ultimoEmailEnviado.sentAt)}.`);
+      mostrarStatusEmail(`✔ PDF ${resJson.filename || "via-autuado.pdf"} enviado para ${resJson.to || dados.dest} em ${fmtDataHora(viaAtual.ultimoEmailEnviado.sentAt)}.`);
       toast(`PDF enviado com sucesso para ${resJson.to || dados.dest}!`);
     } catch (err) {
       const msg = err?.message || "Erro ao enviar o PDF por e-mail.";
@@ -2855,7 +2998,7 @@
       const resp = await fetch("/api/pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ auto: prepararAutoParaPdf(viaAtual) })
+        body: JSON.stringify({ auto: prepararAutoParaPdf(viaAtual, { incluirDocs: false }), modoVia: "autuado" })
       });
       if (!resp.ok) {
         const errData = await resp.json().catch(() => ({}));
@@ -2864,10 +3007,10 @@
       const blob = await resp.blob();
       const safeNum = String(viaAtual.numero || "bpa").replace(/[^A-Za-z0-9_-]/g, "") || "bpa";
       const url = URL.createObjectURL(blob);
-      const a = Object.assign(document.createElement("a"), { href: url, download: `via-oficial-${safeNum}.pdf` });
+      const a = Object.assign(document.createElement("a"), { href: url, download: `via-autuado-${safeNum}.pdf` });
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast("PDF oficial baixado.");
+      toast("PDF (Via do Autuado) baixado.");
     } catch (err) {
       const msg = err?.message || "Erro ao gerar o PDF.";
       mostrarStatusEmail(msg, true);
@@ -2943,6 +3086,10 @@
       { descricao: "Motosserra Stihl MS 382 sem registro", quantidade: "1", unidade: "unidade", valor: "4500" }
     ];
     a.fotos = [fotoDemo("Madeira sem DOF", "#5b3a1a"), fotoDemo("Pátio da serraria", "#1d6b48")];
+    a.docsAutuado = [
+      { tipo: "CNH", descricao: "Responsável legal (frente)", dataUrl: fotoDemo("CNH — Demo", "#1e3a5f") },
+      { tipo: "Cartão CNPJ", descricao: "Comprovante de inscrição PJ", dataUrl: fotoDemo("Cartão CNPJ — Demo", "#374151") }
+    ];
     a.sig = { agente: assinaturaDemo(1), autuado: assinaturaDemo(3) };
     a.status = "pendente";
     await DB.put(a);

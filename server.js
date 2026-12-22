@@ -286,9 +286,10 @@ async function handlePdf(req, res) {
   if (!auto || typeof auto !== "object" || !auto.f) {
     return sendJson(res, 400, { error: "Dados do auto ausentes para gerar o PDF." });
   }
+  const modoVia = body?.modoVia === "agentes" ? "agentes" : "autuado";
   try {
-    const pdfBuf = await generateAutoPdfBuffer(auto);
-    const filename = `via-oficial-${safeFileNum(auto)}.pdf`;
+    const pdfBuf = await generateAutoPdfBuffer(auto, { modoVia });
+    const filename = `via-${modoVia}-${safeFileNum(auto)}.pdf`;
     res.writeHead(200, {
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="${filename}"`,
@@ -344,7 +345,8 @@ async function handleSendAutoEmail(req, res) {
   }
 
   const safeNum = safeFileNum(auto);
-  const filename = `via-oficial-${safeNum}.pdf`;
+  // Segurança: o envio por e-mail ao autuado SEMPRE usa a Via do Autuado (sem o anexo interno de documentos pessoais).
+  const filename = `via-autuado-${safeNum}.pdf`;
   const subject = String(body?.subject || `Via Oficial — Auto Nº ${auto.numero || ""} (BPA/PMMA)`)
     .replace(/[\r\n]+/g, " ")
     .trim()
@@ -355,7 +357,7 @@ async function handleSendAutoEmail(req, res) {
 
   let pdfBuf;
   try {
-    pdfBuf = await generateAutoPdfBuffer(auto);
+    pdfBuf = await generateAutoPdfBuffer(auto, { modoVia: "autuado" });
   } catch (err) {
     console.error("PDF generation error (email):", err?.message || err);
     return sendJson(res, 500, { error: "Falha ao gerar o PDF oficial para anexar ao e-mail." });

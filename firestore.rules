@@ -56,6 +56,15 @@ rules_version = '2';
 //     dataUrl: string (required, data:image/ prefix, <= 450000)
 //     criadoEm: timestamp (required, == request.time on create)
 //
+//   Subcollection autos/{autoId}/docs_autuado (ID: doc-0..doc-3) ->
+//     ownerId: string (required, immutable, == request.auth.uid and parent auto ownerId, <= 128)
+//     autoId: string (required, immutable, == parent autoId, <= 128)
+//     ordem: int (required, 0..3, matches docId suffix)
+//     tipo: string (required, 1..60)
+//     descricao: string (required, 0..120)
+//     dataUrl: string (required, data:image/ prefix, <= 450000)
+//     criadoEm: timestamp (required, == request.time on create)
+//
 // Access Matrix (3-Tier RBAC explicitly requested by user):
 //   Master Admin = verified junior19921020@gmail.com
 //   Delegated Admin = active (ativo == true) agente with perfil == 'admin'
@@ -86,6 +95,11 @@ rules_version = '2';
 //   autos/{autoId}/fotos/{fotoId}:
 //     get, list: Admin (Master/Delegated) or active registered owner (ativo == true)
 //     create: active registered agent (or Master Admin) with verified email owning existing parent auto, valid schema & fotoId == 'foto-' + string(ordem)
+//     update: denied
+//     delete: Admin (Master/Delegated) only
+//   autos/{autoId}/docs_autuado/{docId}:
+//     get, list: Admin (Master/Delegated) or active registered owner (ativo == true)
+//     create: active registered agent (or Master Admin) with verified email owning existing parent auto, valid schema & docId == 'doc-' + string(ordem)
 //     update: denied
 //     delete: Admin (Master/Delegated) only
 
@@ -249,6 +263,19 @@ service cloud.firestore {
         && data.criadoEm is timestamp;
     }
 
+    function isValidDocAutuado(data) {
+      return hasRequiredFields(['ownerId', 'autoId', 'ordem', 'tipo', 'descricao', 'dataUrl', 'criadoEm'])
+        && hasOnlyAllowedFields(['ownerId', 'autoId', 'ordem', 'tipo', 'descricao', 'dataUrl', 'criadoEm'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.autoId, 1, 128)
+        && data.ordem is int && data.ordem >= 0 && data.ordem <= 3
+        && isBoundedString(data.tipo, 1, 60)
+        && isBoundedString(data.descricao, 0, 120)
+        && isBoundedString(data.dataUrl, 20, 450000)
+        && data.dataUrl.matches("^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$")
+        && data.criadoEm is timestamp;
+    }
+
     match /admin_invites/{emailKey} {
       allow get: if isMasterAdmin()
         || (hasVerifiedEmail() && request.auth.token.email.lower() == emailKey);
@@ -341,6 +368,23 @@ service cloud.firestore {
           && request.resource.data.criadoEm == request.time
           && isValidFoto(request.resource.data)
           && fotoId == 'foto-' + string(request.resource.data.ordem);
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+
+      match /docs_autuado/{docId} {
+        allow get, list: if isAdmin()
+          || (isActiveRegisteredAgent() && resource.data.ownerId == request.auth.uid);
+        allow create: if isActiveRegisteredAgent()
+          && hasVerifiedEmail()
+          && docId in ['doc-0', 'doc-1', 'doc-2', 'doc-3']
+          && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.autoId == autoId
+          && exists(/databases/$(database)/documents/autos/$(autoId))
+          && get(/databases/$(database)/documents/autos/$(autoId)).data.ownerId == request.auth.uid
+          && request.resource.data.criadoEm == request.time
+          && isValidDocAutuado(request.resource.data)
+          && docId == 'doc-' + string(request.resource.data.ordem);
         allow update: if false;
         allow delete: if isAdmin();
       }

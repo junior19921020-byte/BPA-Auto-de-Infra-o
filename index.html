@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=16">
+  <link rel="stylesheet" href="css/styles.css?v=17">
 </head>
 <body class="gate-locked">
   <!-- ================= PORTÃO DE ACESSO (LOGIN + CADASTRO OBRIGATÓRIO) ================= -->
@@ -307,6 +307,28 @@
               <input name="ufEnd" maxlength="2" value="MA">
             </label>
           </div>
+          <section class="sub doc-anexo-sec">
+            <h3>Documentos do Autuado <small class="muted">(opcional · até 4 fotos — sai somente na Via dos Agentes)</small></h3>
+            <p class="guia-inline" data-guia style="margin:0 0 .55rem;">Tire foto ou anexe RG, CNH, cartão CNPJ ou comprovante do autuado. Estes anexos aparecem apenas na <b>Via dos Agentes (BPA)</b> e não saem na Via do Autuado.</p>
+            <div class="doc-anexo-controls">
+              <label class="doc-tipo-wrap">Tipo do documento
+                <select id="doc-autuado-tipo">
+                  <option>CNH</option>
+                  <option>RG (Frente/Verso)</option>
+                  <option>CPF</option>
+                  <option>Cartão CNPJ</option>
+                  <option>Comprovante de Residência</option>
+                  <option>CRLV / Veículo</option>
+                  <option>Procuração / Contrato Social</option>
+                  <option>Outro documento</option>
+                </select>
+              </label>
+              <label class="btn btn-ghost btn-sm file-btn">📷 Anexar documento(s)
+                <input type="file" id="input-docs-autuado" accept="image/*" multiple>
+              </label>
+            </div>
+            <div id="docs-autuado-preview" class="docs-grid"></div>
+          </section>
         </fieldset>
 
         <!-- ---------- ETAPA 3 ---------- -->
@@ -662,6 +684,13 @@
         <form method="dialog"><button class="btn btn-ghost btn-sm" autofocus>Fechar</button></form>
       </div>
     </div>
+    <div class="via-tabs" id="via-tabs" role="tablist" aria-label="Selecionar via do documento">
+      <div class="via-tabs-group">
+        <button type="button" class="via-tab" role="tab" data-via-mode="autuado" aria-selected="true">📄 Via do Autuado (Normal)</button>
+        <button type="button" class="via-tab" role="tab" data-via-mode="agentes" aria-selected="false">🛡 Via dos Agentes <span id="via-docs-badge" class="via-docs-badge" hidden>0</span></button>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-pdf-via">📥 Baixar PDF desta via</button>
+    </div>
     <div id="via-conteudo" class="via-wrap"></div>
   </dialog>
 
@@ -826,7 +855,7 @@
         <button type="button" class="btn btn-ghost" id="btn-email-pdf-dl">📥 Baixar PDF</button>
       </div>
       <p class="col-12 muted email-tip">
-        O servidor gera o PDF oficial completo (com brasão, artigos, fotos e assinaturas) e envia diretamente para o e-mail informado, sem abrir outro aplicativo.
+        O servidor gera e envia sempre a <b>Via do Autuado (normal, sem o anexo interno de documentos pessoais)</b> diretamente para o e-mail informado, sem abrir outro aplicativo.
       </p>
     </form>
   </dialog>
@@ -839,7 +868,7 @@
   <script src="js/municipios.js"></script>
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
-  <script type="module" src="js/cloud.js?v=16"></script>
-  <script src="js/app.js?v=16"></script>
+  <script type="module" src="js/cloud.js?v=17"></script>
+  <script src="js/app.js?v=17"></script>
 </body>
 </html>

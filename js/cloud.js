@@ -590,16 +590,19 @@ async function uploadAuto(auto) {
   const primary = Array.isArray(auto.enquadramentos) && auto.enquadramentos.length ? auto.enquadramentos[0] : null;
   const modoRaw = primary?.modo || f.modo;
   const fotos = Array.isArray(auto.fotos) ? auto.fotos.slice(0, 4) : [];
+  const docsAutuado = Array.isArray(auto.docsAutuado) ? auto.docsAutuado.slice(0, 4) : [];
   const protocolo = auto.protocolo || `BPA-${new Date().getFullYear()}${String(Date.now()).slice(-8)}`;
   const syncIso = new Date().toISOString();
 
   const clone = structuredClone(auto);
   clone.fotos = [];
+  clone.docsAutuado = [];
   clone.status = "sincronizado";
   clone.protocolo = protocolo;
   clone.sincronizadoEm = syncIso;
   clone.ownerId = u.uid;
   clone.fotosCount = fotos.length;
+  clone.docsAutuadoCount = docsAutuado.length;
 
   const payloadJson = JSON.stringify(clone);
   if (payloadJson.length > 295000) {
@@ -671,7 +674,29 @@ async function uploadAuto(auto) {
       }
     }
 
-    return { protocolo, sincronizadoEm: syncIso, ownerId: u.uid, fotosCount: fotos.length };
+    for (let i = 0; i < docsAutuado.length; i++) {
+      const docItem = docsAutuado[i];
+      const dataUrl = docItem?.dataUrl;
+      if (typeof dataUrl !== "string" || !/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) continue;
+      if (dataUrl.length > 445000) continue;
+      const docId = `doc-${i}`;
+      const docRef = s.fbStore.doc(s.db, "autos", autoDoc.id, "docs_autuado", docId);
+      try {
+        await s.fbStore.setDoc(docRef, {
+          ownerId: u.uid,
+          autoId: autoDoc.id,
+          ordem: i,
+          tipo: String(docItem?.tipo || "Documento").trim().slice(0, 60) || "Documento",
+          descricao: String(docItem?.descricao || "").trim().slice(0, 120),
+          dataUrl,
+          criadoEm: s.fbStore.serverTimestamp()
+        });
+      } catch (docErr) {
+        if (docErr?.code !== "permission-denied") throw docErr;
+      }
+    }
+
+    return { protocolo, sincronizadoEm: syncIso, ownerId: u.uid, fotosCount: fotos.length, docsAutuadoCount: docsAutuado.length };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, autoPath);
   }
@@ -704,8 +729,10 @@ async function pullAutos() {
       parsed.sincronizadoEm = syncDate;
       parsed.ownerId = data.ownerId;
       parsed.fotosCount = Number(data.fotosCount) || 0;
+      parsed.docsAutuadoCount = Number(parsed.docsAutuadoCount) || 0;
       parsed.cloudSynced = true;
       if (!Array.isArray(parsed.fotos)) parsed.fotos = [];
+      if (!Array.isArray(parsed.docsAutuado)) parsed.docsAutuado = [];
       list.push(parsed);
     }
     return list.sort((a, b) => String(b.sincronizadoEm || "").localeCompare(String(a.sincronizadoEm || "")));
@@ -730,6 +757,27 @@ async function loadAutoFotos(autoId, ownerId) {
       .sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
       .map((f) => f.dataUrl)
       .filter(Boolean);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+async function loadAutoDocsAutuado(autoId) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser) return [];
+  const u = s.auth.currentUser;
+  const path = `autos/${autoId}/docs_autuado`;
+  try {
+    const col = s.fbStore.collection(s.db, "autos", autoId, "docs_autuado");
+    const q = isAdmin()
+      ? s.fbStore.query(col, s.fbStore.limit(4))
+      : s.fbStore.query(col, s.fbStore.where("ownerId", "==", u.uid), s.fbStore.limit(4));
+    const snap = await s.fbStore.getDocs(q);
+    return snap.docs
+      .map((d) => d.data())
+      .sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
+      .map((d) => ({ tipo: d.tipo || "Documento", descricao: d.descricao || "", dataUrl: d.dataUrl }))
+      .filter((d) => Boolean(d.dataUrl));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
   }
@@ -771,7 +819,8 @@ window.Cloud = {
   removeAdminInvite,
   uploadAuto,
   pullAutos,
-  loadAutoFotos
+  loadAutoFotos,
+  loadAutoDocsAutuado
 };
 
 // Inicialização não-bloqueante (preserva operação offline instantânea).

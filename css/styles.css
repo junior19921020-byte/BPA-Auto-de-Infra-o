@@ -811,5 +811,136 @@ body.guia-off [data-guia] { display: none !important; }
   color: #991b1b;
 }
 
+/* ---------------- Documentos do Autuado (Etapa 2) ---------------- */
+.doc-anexo-sec {
+  margin-top: 1rem;
+  padding-top: .9rem;
+  border-top: 1px dashed var(--borda);
+}
+.doc-anexo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: flex-end;
+}
+.doc-tipo-wrap { min-width: 210px; flex: 0 1 260px; }
+.docs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: .65rem;
+  margin-top: .7rem;
+}
+.doc-anexo-card {
+  position: relative;
+  display: grid;
+  gap: .4rem;
+  padding: .55rem;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  background: #fff;
+}
+.doc-anexo-card img {
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  border-radius: 7px;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+}
+.doc-anexo-card .doc-rm {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(15, 41, 30, .85);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.doc-anexo-card input { font-size: .8rem; min-height: 36px; padding: .35rem .5rem; }
+
+/* ---------------- Seletor de Vias (Autuado vs. Agentes) ---------------- */
+.via-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem .85rem;
+  background: #f3f7f5;
+  border-bottom: 1px solid #cbd5d1;
+}
+.via-tabs-group { display: flex; flex-wrap: wrap; gap: .4rem; }
+.via-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .42rem .75rem;
+  border-radius: 999px;
+  border: 1px solid #b6d8c5;
+  background: #fff;
+  color: var(--verde-900);
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.via-tab[aria-selected="true"] {
+  background: var(--verde-900);
+  color: #fff;
+  border-color: var(--verde-900);
+  box-shadow: inset 0 -2px 0 var(--ambar-light, #fbbf24);
+}
+.via-docs-badge {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 .35rem;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 800;
+  line-height: 1.45;
+  text-align: center;
+  background: var(--ambar);
+  color: #fff;
+}
+
+.doc-anexo-page { margin-top: 12px; }
+.doc-docs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  padding: 8px;
+}
+.doc-doc-item {
+  margin: 0;
+  padding: 6px;
+  border: 1px solid #cbd5d1;
+  border-radius: 4px;
+  background: #fff;
+  text-align: center;
+  break-inside: avoid;
+}
+.doc-doc-item img {
+  width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+  background: #f9fafb;
+  display: block;
+}
+.doc-doc-item figcaption {
+  margin-top: 5px;
+  font-size: 8pt;
+  color: #1f2937;
+  line-height: 1.25;
+}
+@media print {
+  .doc-anexo-page { break-before: page; page-break-before: always; margin-top: 0; }
+  .doc-docs-grid { grid-template-columns: repeat(2, 1fr) !important; }
+}
+
+
 
 
