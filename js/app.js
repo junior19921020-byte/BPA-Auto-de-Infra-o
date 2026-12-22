@@ -3155,17 +3155,20 @@
       if (!prefersReducedMotion) {
         timers.push(setTimeout(() => {
           if (!dismissed) statusEl.textContent = "Carregando base legal (82 artigos) e 217 municípios…";
-        }, 420));
+        }, 1200));
+        timers.push(setTimeout(() => {
+          if (!dismissed) statusEl.textContent = "Verificando ambiente operacional offline…";
+        }, 2500));
         timers.push(setTimeout(() => {
           if (!dismissed) statusEl.textContent = "Sistema pronto para operação em campo";
-        }, 920));
+        }, 3450));
       }
     }
 
     splash.addEventListener("click", dismissSplash);
     document.addEventListener("keydown", onKeyDown);
 
-    const autoDelay = prefersReducedMotion ? 550 : 1400;
+    const autoDelay = prefersReducedMotion ? 900 : 4000;
     timers.push(setTimeout(dismissSplash, autoDelay));
     timers.push(setTimeout(() => {
       if (!splash.hidden) {
@@ -3174,7 +3177,7 @@
         splash.removeAttribute("data-closing");
         splash.hidden = true;
       }
-    }, 2600));
+    }, 5400));
   }
 
   initSplash();

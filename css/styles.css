@@ -1109,6 +1109,9 @@ body.guia-off [data-guia] { display: none !important; }
   .splash-emblem {
     animation: splashEmblemIn .55s ease-out both;
   }
+  .splash-glow {
+    animation: splashGlowPulse 2.4s ease-in-out infinite alternate;
+  }
   .splash-ring {
     animation: splashRingPulse 1.1s ease-out both;
   }
@@ -1119,13 +1122,17 @@ body.guia-off [data-guia] { display: none !important; }
     animation: splashFadeUp .45s ease-out .24s both;
   }
   .splash-bar-fill {
-    animation: splashBarSweep 1.3s cubic-bezier(.22, 1, .36, 1) forwards;
+    animation: splashBarSweep 3.9s cubic-bezier(.22, 1, .36, 1) forwards;
   }
 }
 
 @keyframes splashEmblemIn {
   from { opacity: 0; transform: scale(.86); }
   to { opacity: 1; transform: scale(1); }
+}
+@keyframes splashGlowPulse {
+  from { opacity: .75; transform: scale(.96); }
+  to { opacity: 1; transform: scale(1.06); }
 }
 @keyframes splashRingPulse {
   from { opacity: .75; transform: scale(.85); }
