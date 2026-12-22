@@ -955,6 +955,11 @@ async function allocateTalaoTx({ targetAgente, ano = new Date().getFullYear() })
 
 let ensureTalaoInflight = null;
 async function ensureTalao({ ano = new Date().getFullYear(), forceNew = false, minRemaining = TALAO_RENOVACAO_MIN } = {}) {
+  if (!forceNew && (!sdk || !currentUser || !navigator.onLine)) {
+    const uidCached = currentUser?.uid || getCachedSession()?.uid || "";
+    const cached = readCachedTaloes(uidCached, Number(ano));
+    return { allocated: false, novoTalao: null, taloes: cached, remaining: calcTaloesRemaining(cached), ano: Number(ano) };
+  }
   const s = await ensureInit();
   if (!s || !s.auth.currentUser || !isRegistered() || isBlocked()) {
     return { allocated: false, novoTalao: null, taloes: [], remaining: 0, ano: Number(ano) };
@@ -1036,9 +1041,8 @@ async function ensureTalao({ ano = new Date().getFullYear(), forceNew = false, m
 }
 
 async function syncTalaoUsage(talaoId, usadoAte, fim) {
-  if (!talaoId || !navigator.onLine) return false;
-  const s = await ensureInit();
-  if (!s || !s.auth.currentUser || !isRegistered() || isBlocked()) return false;
+  if (!talaoId || !navigator.onLine || !sdk || !currentUser || !isRegistered() || isBlocked()) return false;
+  const s = sdk;
   const safeUsado = Math.min(Number(fim), Number(usadoAte));
   const status = safeUsado >= Number(fim) ? "esgotado" : "ativo";
   try {

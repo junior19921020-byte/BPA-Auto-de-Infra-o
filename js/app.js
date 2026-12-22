@@ -373,7 +373,7 @@
         ativo.usadoAte = nextSeq;
         ativo.status = ativo.usadoAte >= ativo.fim ? "esgotado" : "ativo";
         saveTaloesLocais(ano, taloes);
-        if (isOnline() && window.Cloud?.syncTalaoUsage) {
+        if (isOnline() && window.Cloud?.getUser?.() && window.Cloud?.syncTalaoUsage) {
           window.Cloud.syncTalaoUsage(ativo.id, ativo.usadoAte, ativo.fim).catch(() => {});
         }
       }
@@ -415,7 +415,7 @@
       t.usadoAte = p.seq;
       t.status = t.usadoAte >= t.fim ? "esgotado" : "ativo";
       saveTaloesLocais(p.ano, taloes);
-      if (isOnline() && window.Cloud?.syncTalaoUsage) {
+      if (isOnline() && window.Cloud?.getUser?.() && window.Cloud?.syncTalaoUsage) {
         window.Cloud.syncTalaoUsage(t.id, t.usadoAte, t.fim).catch(() => {});
       }
     }
