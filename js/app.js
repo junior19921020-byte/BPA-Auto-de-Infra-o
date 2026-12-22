@@ -2606,7 +2606,7 @@
     const docsCount = (viaAtual.docsAutuado?.length || viaAtual.docsAutuadoCount || 0);
     const badge = $("#via-docs-badge");
     if (badge) {
-      badge.textContent = String(docsCount);
+      badge.textContent = `${docsCount} ${docsCount === 1 ? "anexo" : "anexos"}`;
       badge.hidden = docsCount === 0;
     }
     $("#via-conteudo").innerHTML = gerarVia(viaAtual, { modoVia: viaModoAtual });
@@ -2645,39 +2645,6 @@
     if (!btn || !viaAtual) return;
     viaModoAtual = btn.dataset.viaMode === "agentes" ? "agentes" : "autuado";
     renderViaAtual();
-  });
-
-  $("#btn-pdf-via")?.addEventListener("click", async () => {
-    if (!viaAtual) return;
-    if (!isOnline()) {
-      toast("Conecte-se à internet para baixar o PDF do servidor (ou use Imprimir / Salvar PDF).", true);
-      return;
-    }
-    const btn = $("#btn-pdf-via");
-    if (btn) { btn.disabled = true; btn.textContent = "⏳ Gerando PDF…"; }
-    try {
-      const modo = viaModoAtual === "agentes" ? "agentes" : "autuado";
-      const resp = await fetch("/api/pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ auto: prepararAutoParaPdf(viaAtual, { incluirDocs: modo === "agentes" }), modoVia: modo })
-      });
-      if (!resp.ok) {
-        const errData = await resp.json().catch(() => ({}));
-        throw new Error(errData?.error || "Falha ao gerar o PDF oficial.");
-      }
-      const blob = await resp.blob();
-      const safeNum = String(viaAtual.numero || "bpa").replace(/[^A-Za-z0-9_-]/g, "") || "bpa";
-      const url = URL.createObjectURL(blob);
-      const a = Object.assign(document.createElement("a"), { href: url, download: `via-${modo}-${safeNum}.pdf` });
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast(`PDF (${modo === "agentes" ? "Via dos Agentes" : "Via do Autuado"}) baixado.`);
-    } catch (err) {
-      toast(err?.message || "Erro ao gerar o PDF.", true);
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = "📥 Baixar PDF desta via"; }
-    }
   });
 
   function gerarHtmlImprimivel(markup, numero) {
@@ -2939,10 +2906,8 @@
     if (!dados) return;
 
     const sendBtn = $("#btn-email-send");
-    const dlBtn = $("#btn-email-pdf-dl");
     mostrarStatusEmail("");
     if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = "⏳ Gerando e enviando PDF…"; }
-    if (dlBtn) dlBtn.disabled = true;
 
     try {
       const token = await window.Cloud?.getIdToken?.();
@@ -2982,41 +2947,6 @@
       toast(msg, true);
     } finally {
       if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = "✉️ Enviar PDF agora"; }
-      if (dlBtn) dlBtn.disabled = false;
-    }
-  });
-
-  $("#btn-email-pdf-dl")?.addEventListener("click", async () => {
-    if (!viaAtual) return;
-    if (!isOnline()) {
-      mostrarStatusEmail("Conecte-se à internet para gerar o PDF oficial (ou use Imprimir / Salvar PDF).", true);
-      return;
-    }
-    const dlBtn = $("#btn-email-pdf-dl");
-    if (dlBtn) { dlBtn.disabled = true; dlBtn.textContent = "⏳ Gerando PDF…"; }
-    try {
-      const resp = await fetch("/api/pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ auto: prepararAutoParaPdf(viaAtual, { incluirDocs: false }), modoVia: "autuado" })
-      });
-      if (!resp.ok) {
-        const errData = await resp.json().catch(() => ({}));
-        throw new Error(errData?.error || "Falha ao gerar o PDF oficial.");
-      }
-      const blob = await resp.blob();
-      const safeNum = String(viaAtual.numero || "bpa").replace(/[^A-Za-z0-9_-]/g, "") || "bpa";
-      const url = URL.createObjectURL(blob);
-      const a = Object.assign(document.createElement("a"), { href: url, download: `via-autuado-${safeNum}.pdf` });
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast("PDF (Via do Autuado) baixado.");
-    } catch (err) {
-      const msg = err?.message || "Erro ao gerar o PDF.";
-      mostrarStatusEmail(msg, true);
-      toast(msg, true);
-    } finally {
-      if (dlBtn) { dlBtn.disabled = false; dlBtn.textContent = "📥 Baixar PDF"; }
     }
   });
 

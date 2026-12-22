@@ -1,5 +1,5 @@
 /* Service Worker — cache do app shell para operação offline em campo. */
-const CACHE = "bpa-aie-v17";
+const CACHE = "bpa-aie-v18";
 const SHELL = [
   "./",
   "./index.html",
@@ -10,7 +10,7 @@ const SHELL = [
   "./js/db.js",
   "./js/firebase-config.js",
   "./js/cloud.js?v=17",
-  "./js/app.js?v=17",
+  "./js/app.js?v=18",
   "./manifest.webmanifest",
   "./assets/brasao.png?v=5",
   "./assets/brasao.png",
