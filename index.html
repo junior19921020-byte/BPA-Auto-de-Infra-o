@@ -18,7 +18,7 @@
     .splash-inner{display:flex;flex-direction:column;align-items:center;text-align:center}
     .splash-brasao{width:128px;height:125px;object-fit:contain;opacity:1}
   </style>
-  <link rel="stylesheet" href="css/styles.css?v=20">
+  <link rel="stylesheet" href="css/styles.css?v=21">
 </head>
 <body class="gate-locked">
   <!-- ================= TELA DE INICIAÇÃO (SPLASH) ================= -->
@@ -179,6 +179,14 @@
         </div>
       </div>
 
+      <div id="talao-banner" class="talao-banner" hidden>
+        <div class="talao-banner-main">
+          <strong id="talao-banner-titulo">Talão Eletrônico</strong>
+          <div class="talao-banner-meta" id="talao-banner-meta"></div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-talao-renovar" hidden>⟳ Baixar novo talão (+30)</button>
+      </div>
+
       <div class="kpis">
         <article class="kpi"><span class="kpi-label">Autos Registrados</span><strong id="kpi-total">0</strong></article>
         <article class="kpi kpi-warn"><span class="kpi-label">Pendentes de Sincronização</span><strong id="kpi-pend">0</strong></article>
@@ -241,6 +249,7 @@
             </label>
             <label class="col-3">Número
               <input name="numero" readonly class="mono">
+              <small id="numero-talao-hint" class="talao-hint"></small>
             </label>
             <label class="col-3">Data/hora da lavratura
               <input type="datetime-local" name="dataHora" required>
@@ -614,6 +623,16 @@
         </div>
         <button type="button" class="btn btn-amber btn-sm" id="btn-sync-conta">👤 Entrar / Cadastro</button>
       </div>
+      <div class="card" id="sync-talao-card">
+        <div class="page-head" style="margin-bottom:.35rem;">
+          <div>
+            <h2 class="h2" style="margin:0;">📘 Meu Talão Eletrônico</h2>
+            <p class="muted" id="sync-talao-resumo" style="margin:.15rem 0 0;font-size:.84rem;">Carregando faixas exclusivas…</p>
+          </div>
+          <button type="button" class="btn btn-amber btn-sm" id="btn-sync-talao-renovar">⟳ Baixar / Renovar talão</button>
+        </div>
+        <div id="sync-talao-lista" class="talao-list"></div>
+      </div>
       <div class="card">
         <h2 class="h2">Fila de envio</h2>
         <div id="sync-lista" class="lista"></div>
@@ -646,6 +665,31 @@
         <article class="kpi kpi-money"><span class="kpi-label">Ativos</span><strong id="adm-kpi-ativos">0</strong></article>
         <article class="kpi kpi-warn"><span class="kpi-label">Bloqueados</span><strong id="adm-kpi-bloqueados">0</strong></article>
         <article class="kpi"><span class="kpi-label">Administradores</span><strong id="adm-kpi-admins">0</strong></article>
+      </div>
+
+      <div class="card admin-taloes-card" id="admin-taloes-card">
+        <h2 class="h2">📘 Controle de Talões e Numeração (<span id="adm-talao-ano">2026</span>)</h2>
+        <p class="muted" style="margin:.1rem 0 .65rem;font-size:.85rem;">
+          Cada agente recebe automaticamente um bloco exclusivo de números no 1º acesso para lavrar autos sem repetir, mesmo offline.
+        </p>
+        <div class="taloes-summary-grid">
+          <div class="taloes-stat"><span>Último número alocado</span><strong id="adm-talao-ultimo" class="mono">—</strong></div>
+          <div class="taloes-stat"><span>Próximo disponível</span><strong id="adm-talao-prox" class="mono">—</strong></div>
+          <div class="taloes-stat"><span>Números por talão</span><strong id="adm-talao-tam">30</strong></div>
+          <div class="taloes-stat"><span>Talões entregues no ano</span><strong id="adm-talao-qtd">0</strong></div>
+        </div>
+        <form id="form-admin-talao-cfg" class="grid">
+          <label class="col-4">Próximo número inicial (sem retroceder)
+            <input type="number" id="adm-cfg-proximo" min="1" max="999999" required inputmode="numeric" placeholder="Ex.: 1">
+          </label>
+          <label class="col-4">Tamanho padrão do talão (10–200)
+            <input type="number" id="adm-cfg-tamanho" min="10" max="200" required inputmode="numeric" value="30">
+          </label>
+          <div class="col-4" style="display:flex;align-items:flex-end;">
+            <button type="submit" class="btn btn-primary" id="btn-save-talao-cfg" style="width:100%;">Salvar configuração</button>
+          </div>
+        </form>
+        <div id="admin-taloes-list" class="talao-list"></div>
       </div>
 
       <div class="card admin-master-card" id="admin-master-card" hidden>
@@ -896,7 +940,7 @@
   <script src="js/municipios.js"></script>
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
-  <script type="module" src="js/cloud.js?v=17"></script>
-  <script src="js/app.js?v=20"></script>
+  <script type="module" src="js/cloud.js?v=18"></script>
+  <script src="js/app.js?v=21"></script>
 </body>
 </html>

@@ -265,6 +265,9 @@ async function ensureInit() {
         await loadUserProfile(sdk, currentUser);
         authReady = true;
         notifyAuth();
+        if (currentUser && isRegistered() && navigator.onLine) {
+          ensureTalao({ minRemaining: 5 }).catch(() => {});
+        }
       });
 
       return sdk;
@@ -401,8 +404,14 @@ async function saveProfile({ posto, nomeGuerra, matricula, unidade }) {
     }
     cacheLocalAgente(currentProfile);
     saveCachedSession(u, currentProfile);
+    let talaoResult = null;
+    try {
+      talaoResult = await ensureTalao({ minRemaining: 5 });
+    } catch (talaoErr) {
+      console.warn("Auto talão allocation skipped:", talaoErr?.message || talaoErr);
+    }
     notifyAuth();
-    return currentProfile;
+    return { ...currentProfile, _talaoResult: talaoResult };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -793,8 +802,353 @@ async function getIdToken() {
   }
 }
 
+// ======================================================================
+// Talão Eletrônico por Faixas (numeração exclusiva offline-first)
+// ======================================================================
+const TALAO_PADRAO = 30;
+const TALAO_RENOVACAO_MIN = 5;
+
+function talaoCacheKey(uid, ano) {
+  return `bpa-taloes-${uid}-${ano}`;
+}
+
+function readCachedTaloes(uid, ano) {
+  if (!uid) return [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(talaoCacheKey(uid, ano)) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedTaloes(uid, ano, list) {
+  if (!uid) return;
+  try {
+    localStorage.setItem(talaoCacheKey(uid, ano), JSON.stringify(list));
+  } catch { /* ignore quota */ }
+}
+
+function normalizeTalao(d) {
+  if (!d) return null;
+  const ano = Number(d.ano) || new Date().getFullYear();
+  const inicio = Number(d.inicio) || 0;
+  const fim = Number(d.fim) || 0;
+  if (inicio <= 0 || fim < inicio) return null;
+  const tamanho = Number(d.tamanho) || (fim - inicio + 1);
+  const usadoAte = Math.min(fim, Math.max(inicio - 1, Number(d.usadoAte ?? (inicio - 1))));
+  const status = usadoAte >= fim ? "esgotado" : "ativo";
+  return {
+    id: d.id || `${ano}-${inicio}-${fim}`,
+    ano,
+    inicio,
+    fim,
+    tamanho,
+    ownerId: String(d.ownerId || ""),
+    agentePosto: String(d.agentePosto || "Sd PM"),
+    agenteNome: String(d.agenteNome || ""),
+    agenteMatricula: String(d.agenteMatricula || ""),
+    agenteEmail: String(d.agenteEmail || ""),
+    usadoAte,
+    status
+  };
+}
+
+function mergeTaloesLists(remoteList, localList) {
+  const byId = new Map();
+  for (const raw of [...(localList || []), ...(remoteList || [])]) {
+    const t = normalizeTalao(raw);
+    if (!t) continue;
+    const prev = byId.get(t.id);
+    if (!prev) {
+      byId.set(t.id, t);
+    } else {
+      const usadoAte = Math.min(t.fim, Math.max(prev.usadoAte, t.usadoAte));
+      byId.set(t.id, { ...prev, ...t, usadoAte, status: usadoAte >= t.fim ? "esgotado" : "ativo" });
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => a.inicio - b.inicio);
+}
+
+function calcTaloesRemaining(list) {
+  return (list || []).reduce((sum, t) => sum + Math.max(0, t.fim - t.usadoAte), 0);
+}
+
+function notifyTaloes(detail) {
+  window.dispatchEvent(new CustomEvent("bpa:taloes-changed", { detail }));
+}
+
+async function listMyTaloes(ano = new Date().getFullYear()) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser) return [];
+  const u = s.auth.currentUser;
+  const col = s.fbStore.collection(s.db, "taloes");
+  const q = s.fbStore.query(col, s.fbStore.where("ownerId", "==", u.uid), s.fbStore.limit(50));
+  const snap = await s.fbStore.getDocs(q);
+  return snap.docs
+    .map((d) => normalizeTalao(d.data()))
+    .filter((t) => t && t.ano === Number(ano))
+    .sort((a, b) => a.inicio - b.inicio);
+}
+
+async function allocateTalaoTx({ targetAgente, ano = new Date().getFullYear() }) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser) throw new Error("Conecte-se à internet para receber seu talão.");
+  const u = s.auth.currentUser;
+  const anoNum = Number(ano);
+  if (!Number.isInteger(anoNum) || anoNum < 2024 || anoNum > 2100) {
+    throw new Error("Ano inválido para talão.");
+  }
+  const ownerId = String(targetAgente?.uid || u.uid);
+  const agenteEmail = String(targetAgente?.email || u.email || "").trim().toLowerCase();
+  const agentePosto = (String(targetAgente?.posto || currentProfile?.posto || "Sd PM").trim() || "Sd PM").slice(0, 40);
+  const agenteNome = (String(targetAgente?.nomeGuerra || currentProfile?.nomeGuerra || "AGENTE").trim() || "AGENTE").slice(0, 80);
+  const agenteMatricula = (String(targetAgente?.matricula || currentProfile?.matricula || "0").trim() || "0").slice(0, 40);
+
+  const cfgRef = s.fbStore.doc(s.db, "taloes_config", String(anoNum));
+  return s.fbStore.runTransaction(s.db, async (tx) => {
+    const cfgSnap = await tx.get(cfgRef);
+    const hasCfg = cfgSnap.exists();
+    const prevUltimo = hasCfg ? (Number(cfgSnap.data().ultimoAlocado) || 0) : 0;
+    const tamanhoPadrao = hasCfg
+      ? Math.min(200, Math.max(10, Number(cfgSnap.data().tamanhoPadrao) || TALAO_PADRAO))
+      : TALAO_PADRAO;
+    const inicio = prevUltimo + 1;
+    const fim = prevUltimo + tamanhoPadrao;
+    if (fim > 999999) {
+      throw new Error("Limite máximo de numeração do ano atingido (999999).");
+    }
+    const talaoId = `${anoNum}-${inicio}-${fim}`;
+    const talaoRef = s.fbStore.doc(s.db, "taloes", talaoId);
+    const cfgPayload = {
+      ano: anoNum,
+      ultimoAlocado: fim,
+      tamanhoPadrao,
+      atualizadoEm: s.fbStore.serverTimestamp(),
+      atualizadoPor: u.uid
+    };
+    const talaoPayload = {
+      id: talaoId,
+      ano: anoNum,
+      inicio,
+      fim,
+      tamanho: tamanhoPadrao,
+      ownerId,
+      agentePosto,
+      agenteNome,
+      agenteMatricula,
+      agenteEmail,
+      usadoAte: inicio - 1,
+      status: "ativo",
+      criadoEm: s.fbStore.serverTimestamp(),
+      atualizadoEm: s.fbStore.serverTimestamp()
+    };
+    if (hasCfg) {
+      tx.update(cfgRef, cfgPayload);
+    } else {
+      tx.set(cfgRef, cfgPayload);
+    }
+    tx.set(talaoRef, talaoPayload);
+    return normalizeTalao(talaoPayload);
+  });
+}
+
+let ensureTalaoInflight = null;
+async function ensureTalao({ ano = new Date().getFullYear(), forceNew = false, minRemaining = TALAO_RENOVACAO_MIN } = {}) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isRegistered() || isBlocked()) {
+    return { allocated: false, novoTalao: null, taloes: [], remaining: 0, ano: Number(ano) };
+  }
+  if (!navigator.onLine) {
+    const cached = readCachedTaloes(s.auth.currentUser.uid, Number(ano));
+    return { allocated: false, novoTalao: null, taloes: cached, remaining: calcTaloesRemaining(cached), ano: Number(ano) };
+  }
+  if (ensureTalaoInflight && !forceNew) return ensureTalaoInflight;
+
+  const job = (async () => {
+    const u = s.auth.currentUser;
+    const anoNum = Number(ano);
+    const localBefore = readCachedTaloes(u.uid, anoNum);
+    let remote = [];
+    try {
+      remote = await listMyTaloes(anoNum);
+    } catch (err) {
+      if (String(err?.message || "").toLowerCase().includes("missing or insufficient permissions")) {
+        handleFirestoreError(err, OperationType.LIST, "taloes");
+      }
+      throw err;
+    }
+
+    let merged = mergeTaloesLists(remote, localBefore);
+    writeCachedTaloes(u.uid, anoNum, merged);
+
+    // Sincroniza avanço local pendente nos talões remotos (se o celular usou números offline)
+    for (const loc of merged) {
+      const rem = remote.find((r) => r.id === loc.id);
+      if (rem && loc.usadoAte > rem.usadoAte) {
+        syncTalaoUsage(loc.id, loc.usadoAte, loc.fim).catch(() => {});
+      }
+    }
+
+    const remainingBefore = calcTaloesRemaining(merged);
+    const needsFirst = merged.length === 0;
+    const needsRefill = remainingBefore <= minRemaining;
+    const allowsForce = forceNew && remainingBefore <= 10;
+
+    let novoTalao = null;
+    if (needsFirst || needsRefill || allowsForce) {
+      try {
+        novoTalao = await allocateTalaoTx({
+          targetAgente: {
+            uid: u.uid,
+            email: u.email,
+            posto: currentProfile?.posto,
+            nomeGuerra: currentProfile?.nomeGuerra,
+            matricula: currentProfile?.matricula
+          },
+          ano: anoNum
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, "taloes");
+      }
+      if (novoTalao) {
+        merged = mergeTaloesLists([...merged, novoTalao], readCachedTaloes(u.uid, anoNum));
+        writeCachedTaloes(u.uid, anoNum, merged);
+      }
+    }
+
+    const result = {
+      allocated: Boolean(novoTalao),
+      novoTalao,
+      taloes: merged,
+      remaining: calcTaloesRemaining(merged),
+      ano: anoNum
+    };
+    notifyTaloes(result);
+    return result;
+  })();
+
+  if (!forceNew) {
+    ensureTalaoInflight = job;
+    try { return await job; } finally { ensureTalaoInflight = null; }
+  }
+  return job;
+}
+
+async function syncTalaoUsage(talaoId, usadoAte, fim) {
+  if (!talaoId || !navigator.onLine) return false;
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isRegistered() || isBlocked()) return false;
+  const safeUsado = Math.min(Number(fim), Number(usadoAte));
+  const status = safeUsado >= Number(fim) ? "esgotado" : "ativo";
+  try {
+    await s.fbStore.updateDoc(s.fbStore.doc(s.db, "taloes", String(talaoId)), {
+      usadoAte: safeUsado,
+      status,
+      atualizadoEm: s.fbStore.serverTimestamp()
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function getTaloesAdminOverview(ano = new Date().getFullYear()) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isAdmin()) {
+    throw new Error("Acesso restrito a administradores.");
+  }
+  const anoNum = Number(ano);
+  try {
+    const [cfgSnap, taloesSnap] = await Promise.all([
+      s.fbStore.getDoc(s.fbStore.doc(s.db, "taloes_config", String(anoNum))),
+      s.fbStore.getDocs(s.fbStore.query(s.fbStore.collection(s.db, "taloes"), s.fbStore.limit(200)))
+    ]);
+    const cfg = cfgSnap.exists()
+      ? {
+          ano: anoNum,
+          ultimoAlocado: Number(cfgSnap.data().ultimoAlocado) || 0,
+          tamanhoPadrao: Number(cfgSnap.data().tamanhoPadrao) || TALAO_PADRAO
+        }
+      : { ano: anoNum, ultimoAlocado: 0, tamanhoPadrao: TALAO_PADRAO };
+    const taloes = taloesSnap.docs
+      .map((d) => normalizeTalao(d.data()))
+      .filter((t) => t && t.ano === anoNum)
+      .sort((a, b) => b.inicio - a.inicio);
+    return { config: cfg, taloes };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, "taloes");
+  }
+}
+
+async function updateTaloesConfig(ano, { proximoNumero, tamanhoPadrao }) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isAdmin()) {
+    throw new Error("Acesso restrito a administradores.");
+  }
+  const anoNum = Number(ano) || new Date().getFullYear();
+  const prox = Math.floor(Number(proximoNumero));
+  const tam = Math.floor(Number(tamanhoPadrao));
+  if (!Number.isInteger(prox) || prox < 1 || prox > 999999) {
+    throw new Error("Informe um próximo número válido (entre 1 e 999999).");
+  }
+  if (!Number.isInteger(tam) || tam < 10 || tam > 200) {
+    throw new Error("O tamanho do talão deve ficar entre 10 e 200 números.");
+  }
+  const cfgRef = s.fbStore.doc(s.db, "taloes_config", String(anoNum));
+  try {
+    const snap = await s.fbStore.getDoc(cfgRef);
+    const prevUltimo = snap.exists() ? (Number(snap.data().ultimoAlocado) || 0) : 0;
+    const novoUltimo = prox - 1;
+    if (novoUltimo < prevUltimo) {
+      throw new Error(`Não é permitido retroceder a numeração. O último número já alocado em ${anoNum} é ${String(prevUltimo).padStart(6, "0")} (próximo mínimo: ${String(prevUltimo + 1).padStart(6, "0")}).`);
+    }
+    const payload = {
+      ano: anoNum,
+      ultimoAlocado: novoUltimo,
+      tamanhoPadrao: tam,
+      atualizadoEm: s.fbStore.serverTimestamp(),
+      atualizadoPor: s.auth.currentUser.uid
+    };
+    if (snap.exists()) {
+      await s.fbStore.updateDoc(cfgRef, payload);
+    } else {
+      await s.fbStore.setDoc(cfgRef, payload);
+    }
+    return { ano: anoNum, ultimoAlocado: novoUltimo, tamanhoPadrao: tam };
+  } catch (err) {
+    if (String(err?.message || "").includes("Não é permitido retroceder")) throw err;
+    handleFirestoreError(err, OperationType.WRITE, `taloes_config/${anoNum}`);
+  }
+}
+
+async function allocateTalaoForAgente(agente, ano = new Date().getFullYear()) {
+  const s = await ensureInit();
+  if (!s || !s.auth.currentUser || !isAdmin()) {
+    throw new Error("Acesso restrito a administradores.");
+  }
+  if (!agente || !agente.uid || !agente.email) {
+    throw new Error("Dados do agente inválidos.");
+  }
+  if (agente.ativo === false) {
+    throw new Error("Não é possível entregar talão para agente bloqueado.");
+  }
+  try {
+    const novoTalao = await allocateTalaoTx({ targetAgente: agente, ano: Number(ano) });
+    if (s.auth.currentUser.uid === agente.uid && novoTalao) {
+      const merged = mergeTaloesLists([...readCachedTaloes(agente.uid, Number(ano)), novoTalao], []);
+      writeCachedTaloes(agente.uid, Number(ano), merged);
+      notifyTaloes({ allocated: true, novoTalao, taloes: merged, remaining: calcTaloesRemaining(merged), ano: Number(ano) });
+    }
+    return novoTalao;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, "taloes");
+  }
+}
+
 window.Cloud = {
   ADMIN_EMAIL,
+  TALAO_PADRAO,
   isReady: () => authReady,
   getError: () => initError,
   getUser: getPublicUser,
@@ -820,7 +1174,12 @@ window.Cloud = {
   uploadAuto,
   pullAutos,
   loadAutoFotos,
-  loadAutoDocsAutuado
+  loadAutoDocsAutuado,
+  ensureTalao,
+  syncTalaoUsage,
+  getTaloesAdminOverview,
+  updateTaloesConfig,
+  allocateTalaoForAgente
 };
 
 // Inicialização não-bloqueante (preserva operação offline instantânea).

@@ -65,6 +65,29 @@ rules_version = '2';
 //     dataUrl: string (required, data:image/ prefix, <= 450000)
 //     criadoEm: timestamp (required, == request.time on create)
 //
+//   Collection taloes_config (ID: 4-digit year string, e.g. "2026") ->
+//     ano: int (required, immutable, 2024..2100, string(ano) == anoId)
+//     ultimoAlocado: int (required, 0..999999; never decreases on update)
+//     tamanhoPadrao: int (required, 10..200; 30 on non-admin create; immutable for non-admin update)
+//     atualizadoEm: timestamp (required, == request.time)
+//     atualizadoPor: string (required, == request.auth.uid, 1..128)
+//
+//   Collection taloes (ID: "{ano}-{inicio}-{fim}", e.g. "2026-1-30") ->
+//     id: string (required, immutable, == talaoId == "{ano}-{inicio}-{fim}", 1..40)
+//     ano: int (required, immutable, 2024..2100)
+//     inicio: int (required, immutable, 1..999999)
+//     fim: int (required, immutable, >= inicio, <= 999999)
+//     tamanho: int (required, immutable, == fim - inicio + 1, 10..200)
+//     ownerId: string (required, immutable, 1..128)
+//     agentePosto: string (required, 1..40)
+//     agenteNome: string (required, 1..80)
+//     agenteMatricula: string (required, 1..40)
+//     agenteEmail: string (required, immutable, valid email, <= 320)
+//     usadoAte: int (required, inicio-1..fim; == inicio-1 on create; non-decreasing on update)
+//     status: string (required, 'ativo' | 'esgotado'; 'ativo' on create; matches usadoAte == fim on update)
+//     criadoEm: timestamp (required, immutable, == request.time on create)
+//     atualizadoEm: timestamp (required, == request.time)
+//
 // Access Matrix (3-Tier RBAC explicitly requested by user):
 //   Master Admin = verified junior19921020@gmail.com
 //   Delegated Admin = active (ativo == true) agente with perfil == 'admin'
@@ -102,6 +125,17 @@ rules_version = '2';
 //     create: active registered agent (or Master Admin) with verified email owning existing parent auto, valid schema & docId == 'doc-' + string(ordem)
 //     update: denied
 //     delete: Admin (Master/Delegated) only
+//   taloes_config/{anoId}:
+//     get: active registered agent (or Master Admin)
+//     list: Admin (Master/Delegated) only
+//     create: Admin (Master/Delegated), or active registered agent initializing first booklet atomically (tamanhoPadrao == 30, ultimoAlocado == 30, creating taloes/{anoId}-1-30 owned by self)
+//     update: ano immutable; Admin (never decrease ultimoAlocado), or active registered agent advancing by exactly one block atomically while creating taloes/{anoId}-{old+1}-{new} owned by self
+//     delete: denied
+//   taloes/{talaoId}:
+//     get, list: Admin (Master/Delegated) or active registered owner (ativo == true)
+//     create: active registered agent (self only, verified email) or Admin (self or existing active agent), atomically synced with taloes_config/{ano}, usadoAte == inicio - 1, status == 'ativo'
+//     update: Admin (Master/Delegated) or active registered owner; id/ano/inicio/fim/tamanho/ownerId/agenteEmail/criadoEm immutable; usadoAte non-decreasing <= fim; status matches (usadoAte == fim ? 'esgotado' : 'ativo')
+//     delete: denied
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -276,6 +310,90 @@ service cloud.firestore {
         && data.criadoEm is timestamp;
     }
 
+    function isValidTaloesConfig(data, anoId) {
+      return hasRequiredFields(['ano', 'ultimoAlocado', 'tamanhoPadrao', 'atualizadoEm', 'atualizadoPor'])
+        && hasOnlyAllowedFields(['ano', 'ultimoAlocado', 'tamanhoPadrao', 'atualizadoEm', 'atualizadoPor'])
+        && data.ano is int && data.ano >= 2024 && data.ano <= 2100
+        && string(data.ano) == anoId
+        && data.ultimoAlocado is int && data.ultimoAlocado >= 0 && data.ultimoAlocado <= 999999
+        && data.tamanhoPadrao is int && data.tamanhoPadrao >= 10 && data.tamanhoPadrao <= 200
+        && data.atualizadoEm is timestamp
+        && isBoundedString(data.atualizadoPor, 1, 128);
+    }
+
+    function isValidTalaoConfigFirstBooklet(anoId, newData) {
+      let firstTalaoPath = /databases/$(database)/documents/taloes/$(anoId + '-1-30');
+      return newData.tamanhoPadrao == 30
+        && newData.ultimoAlocado == 30
+        && !exists(firstTalaoPath)
+        && existsAfter(firstTalaoPath)
+        && getAfter(firstTalaoPath).data.ownerId == request.auth.uid;
+    }
+
+    function isValidTalaoConfigAdvance(anoId, oldData, newData) {
+      let nextTalaoPath = /databases/$(database)/documents/taloes/$(anoId + '-' + string(oldData.ultimoAlocado + 1) + '-' + string(newData.ultimoAlocado));
+      return newData.tamanhoPadrao == oldData.tamanhoPadrao
+        && newData.ultimoAlocado == oldData.ultimoAlocado + oldData.tamanhoPadrao
+        && !exists(nextTalaoPath)
+        && existsAfter(nextTalaoPath)
+        && getAfter(nextTalaoPath).data.ownerId == request.auth.uid;
+    }
+
+    function isValidTalao(data, talaoId) {
+      return hasRequiredFields([
+          'id', 'ano', 'inicio', 'fim', 'tamanho',
+          'ownerId', 'agentePosto', 'agenteNome', 'agenteMatricula', 'agenteEmail',
+          'usadoAte', 'status', 'criadoEm', 'atualizadoEm'
+        ])
+        && hasOnlyAllowedFields([
+          'id', 'ano', 'inicio', 'fim', 'tamanho',
+          'ownerId', 'agentePosto', 'agenteNome', 'agenteMatricula', 'agenteEmail',
+          'usadoAte', 'status', 'criadoEm', 'atualizadoEm'
+        ])
+        && isBoundedString(data.id, 1, 40)
+        && data.id == talaoId
+        && data.ano is int && data.ano >= 2024 && data.ano <= 2100
+        && data.inicio is int && data.inicio >= 1 && data.inicio <= 999999
+        && data.fim is int && data.fim >= data.inicio && data.fim <= 999999
+        && data.tamanho is int && data.tamanho >= 10 && data.tamanho <= 200
+        && data.tamanho == data.fim - data.inicio + 1
+        && data.id == string(data.ano) + '-' + string(data.inicio) + '-' + string(data.fim)
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.agentePosto, 1, 40)
+        && isBoundedString(data.agenteNome, 1, 80)
+        && isBoundedString(data.agenteMatricula, 1, 40)
+        && isValidEmail(data.agenteEmail)
+        && data.usadoAte is int && data.usadoAte >= data.inicio - 1 && data.usadoAte <= data.fim
+        && data.status in ['ativo', 'esgotado']
+        && data.criadoEm is timestamp
+        && data.atualizadoEm is timestamp;
+    }
+
+    function isValidTalaoCreateConfigSync(data) {
+      let cfgPath = /databases/$(database)/documents/taloes_config/$(string(data.ano));
+      return existsAfter(cfgPath)
+        && getAfter(cfgPath).data.ultimoAlocado == data.fim
+        && data.tamanho == getAfter(cfgPath).data.tamanhoPadrao
+        && (
+          (exists(cfgPath) && data.inicio == get(cfgPath).data.ultimoAlocado + 1)
+          || (!exists(cfgPath) && data.inicio == 1)
+        );
+    }
+
+    function isValidTalaoCreateOwner(data) {
+      let agentePath = /databases/$(database)/documents/agentes/$(data.ownerId);
+      return (
+        hasVerifiedEmail()
+        && data.ownerId == request.auth.uid
+        && data.agenteEmail.lower() == request.auth.token.email.lower()
+      ) || (
+        isAdmin()
+        && exists(agentePath)
+        && get(agentePath).data.ativo == true
+        && data.agenteEmail.lower() == get(agentePath).data.email.lower()
+      );
+    }
+
     match /admin_invites/{emailKey} {
       allow get: if isMasterAdmin()
         || (hasVerifiedEmail() && request.auth.token.email.lower() == emailKey);
@@ -388,6 +506,50 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin();
       }
+    }
+
+    match /taloes_config/{anoId} {
+      allow get: if isActiveRegisteredAgent();
+      allow list: if isAdmin();
+      allow create: if isActiveRegisteredAgent()
+        && isValidTaloesConfig(request.resource.data, anoId)
+        && request.resource.data.atualizadoPor == request.auth.uid
+        && request.resource.data.atualizadoEm == request.time
+        && (
+          isAdmin()
+          || isValidTalaoConfigFirstBooklet(anoId, request.resource.data)
+        );
+      allow update: if isActiveRegisteredAgent()
+        && areImmutableFieldsUnchanged(['ano'])
+        && isValidTaloesConfig(request.resource.data, anoId)
+        && request.resource.data.atualizadoPor == request.auth.uid
+        && request.resource.data.atualizadoEm == request.time
+        && (
+          (isAdmin() && request.resource.data.ultimoAlocado >= resource.data.ultimoAlocado)
+          || isValidTalaoConfigAdvance(anoId, resource.data, request.resource.data)
+        );
+      allow delete: if false;
+    }
+
+    match /taloes/{talaoId} {
+      allow get, list: if isAdmin()
+        || (isActiveRegisteredAgent() && resource.data.ownerId == request.auth.uid);
+      allow create: if isActiveRegisteredAgent()
+        && isValidTalao(request.resource.data, talaoId)
+        && request.resource.data.usadoAte == request.resource.data.inicio - 1
+        && request.resource.data.status == 'ativo'
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.atualizadoEm == request.time
+        && isValidTalaoCreateOwner(request.resource.data)
+        && isValidTalaoCreateConfigSync(request.resource.data);
+      allow update: if (isAdmin() || (isActiveRegisteredAgent() && resource.data.ownerId == request.auth.uid))
+        && areImmutableFieldsUnchanged(['id', 'ano', 'inicio', 'fim', 'tamanho', 'ownerId', 'agenteEmail', 'criadoEm'])
+        && isValidTalao(request.resource.data, talaoId)
+        && request.resource.data.usadoAte >= resource.data.usadoAte
+        && request.resource.data.usadoAte <= resource.data.fim
+        && request.resource.data.status == (request.resource.data.usadoAte == resource.data.fim ? 'esgotado' : 'ativo')
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
     }
 
     match /{document=**} {

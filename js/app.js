@@ -126,30 +126,313 @@
     toast(isOnline() ? "Conectado — autos pendentes podem ser sincronizados." : "Modo campo ativado — os autos ficam salvos no dispositivo.");
     if (currentRoute === "sync") renderSync();
   });
-  window.addEventListener("online", () => { renderNet(); updateAccessGate(); });
-  window.addEventListener("offline", () => { renderNet(); updateAccessGate(); });
+  window.addEventListener("online", () => {
+    renderNet();
+    updateAccessGate();
+    if (isAccessUnlocked()) ensureTalaoIfNeeded(false).catch(() => {});
+  });
+  window.addEventListener("offline", () => { renderNet(); updateAccessGate(); renderTalaoBanner(); });
 
   // ======================================================================
-  // Numeração automática PMA-AAAA-XXXXXX
+  // Numeração automática por Talão Eletrônico (PMA-AAAA-XXXXXX)
   // ======================================================================
   let cacheAutos = [];
-  function proximoNumero() {
-    const ano = new Date().getFullYear();
-    const key = `bpa-seq-${ano}`;
-    const prefix = `PMA-${ano}-`;
-    const maxExist = cacheAutos.filter((a) => a.numero?.startsWith(prefix))
-      .reduce((m, a) => Math.max(m, parseInt(a.numero.slice(prefix.length), 10) || 0), 0);
+  const TALAO_PADRAO_LOCAL = 30;
+  const TALAO_AVISO_BAIXO = 5;
+
+  function anoAtualTalao() {
+    return new Date().getFullYear();
+  }
+  function getActiveAgenteUid() {
+    return window.Cloud?.getUser?.()?.uid || window.Cloud?.getCachedSession?.()?.uid || "";
+  }
+  function talaoCacheKeyLocal(uid, ano) {
+    return `bpa-taloes-${uid}-${ano}`;
+  }
+  function fmtNumAuto(ano, seq) {
+    return `PMA-${ano}-${String(Math.max(0, Number(seq) || 0)).padStart(6, "0")}`;
+  }
+  function getTaloesLocais(ano = anoAtualTalao()) {
+    const uidAg = getActiveAgenteUid();
+    if (!uidAg) return [];
+    try {
+      const raw = JSON.parse(localStorage.getItem(talaoCacheKeyLocal(uidAg, ano)) || "[]");
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .map((t) => {
+          const inicio = Number(t?.inicio) || 0;
+          const fim = Number(t?.fim) || 0;
+          if (inicio <= 0 || fim < inicio) return null;
+          const usadoAte = Math.min(fim, Math.max(inicio - 1, Number(t?.usadoAte ?? (inicio - 1))));
+          return {
+            ...t,
+            ano: Number(t?.ano) || ano,
+            inicio,
+            fim,
+            tamanho: Number(t?.tamanho) || (fim - inicio + 1),
+            usadoAte,
+            status: usadoAte >= fim ? "esgotado" : "ativo"
+          };
+        })
+        .filter((t) => t && t.ano === Number(ano))
+        .sort((a, b) => a.inicio - b.inicio);
+    } catch {
+      return [];
+    }
+  }
+  function saveTaloesLocais(ano, list) {
+    const uidAg = getActiveAgenteUid();
+    if (!uidAg) return;
+    try {
+      localStorage.setItem(talaoCacheKeyLocal(uidAg, ano), JSON.stringify(list));
+    } catch { /* ignore quota */ }
+  }
+  function parseTalaoNumero(numero) {
+    const m = String(numero || "").match(/^PMA-(\d{4})-(\d{1,6})$/);
+    if (!m) return null;
+    return { ano: Number(m[1]), seq: Number(m[2]) };
+  }
+  function reconciliarTaloesComAutos(ano = anoAtualTalao()) {
+    const list = getTaloesLocais(ano);
+    if (!list.length) return list;
+    let changed = false;
+    for (const a of cacheAutos || []) {
+      const p = parseTalaoNumero(a?.numero);
+      if (!p || p.ano !== Number(ano)) continue;
+      const t = list.find((item) => p.seq >= item.inicio && p.seq <= item.fim);
+      if (t && p.seq > t.usadoAte) {
+        t.usadoAte = p.seq;
+        t.status = t.usadoAte >= t.fim ? "esgotado" : "ativo";
+        changed = true;
+      }
+    }
+    if (changed) saveTaloesLocais(ano, list);
+    return list;
+  }
+  function resumoTalaoAtual(ano = anoAtualTalao()) {
+    const taloes = reconciliarTaloesComAutos(ano);
+    const ativo = taloes.find((t) => t.usadoAte < t.fim) || null;
+    const restantes = taloes.reduce((s, t) => s + Math.max(0, t.fim - t.usadoAte), 0);
+    const totalAlocado = taloes.reduce((s, t) => s + (Number(t.tamanho) || (t.fim - t.inicio + 1)), 0);
+    const proximo = ativo ? fmtNumAuto(ano, ativo.usadoAte + 1) : "";
+    const faixaTexto = ativo ? `${fmtNumAuto(ano, ativo.inicio)} a ${fmtNumAuto(ano, ativo.fim)}` : "";
+    return {
+      ano: Number(ano),
+      temTalao: taloes.length > 0,
+      taloes,
+      ativo,
+      proximo,
+      faixaTexto,
+      restantes,
+      totalAlocado
+    };
+  }
+  function isContingenciaNumero(numero) {
+    return /^PMA-\d{4}-R\d{4}-\d{3,}$/.test(String(numero || ""));
+  }
+  function isDemoNumero(numero) {
+    return /^PMA-\d{4}-DEMO-/.test(String(numero || ""));
+  }
+  function atualizarHintNumeroAuto(numero) {
+    const el = $("#numero-talao-hint");
+    if (!el) return;
+    if (isDemoNumero(numero)) {
+      el.className = "talao-hint";
+      el.textContent = "Exemplo demonstrativo (não consome seu talão oficial).";
+      return;
+    }
+    if (isContingenciaNumero(numero)) {
+      el.className = "talao-hint warn";
+      el.textContent = "⚠ Contingência offline (sem talão disponível). Ao reconectar, baixe novo talão (+30).";
+      return;
+    }
+    const r = resumoTalaoAtual();
+    if (r.ativo) {
+      el.className = r.restantes <= TALAO_AVISO_BAIXO ? "talao-hint warn" : "talao-hint";
+      el.textContent = `Talão exclusivo (${r.faixaTexto}) · ${r.restantes} restante(s)`;
+    } else {
+      el.className = "talao-hint";
+      el.textContent = "Número exclusivo do agente.";
+    }
+  }
+  function renderTalaoBanner() {
+    const banner = $("#talao-banner");
+    const titulo = $("#talao-banner-titulo");
+    const meta = $("#talao-banner-meta");
+    const btn = $("#btn-talao-renovar");
+    if (!banner || !titulo || !meta || !btn) return;
+    if (!getActiveAgenteUid()) {
+      banner.hidden = true;
+      return;
+    }
+    const r = resumoTalaoAtual();
+    banner.hidden = false;
+    if (!r.temTalao) {
+      banner.classList.add("warn");
+      titulo.textContent = `📘 Talão ${r.ano} ainda não baixado neste aparelho`;
+      meta.innerHTML = `<span>Conecte-se à internet para receber seu bloco exclusivo de <b>${TALAO_PADRAO_LOCAL} números</b>. Sem sinal, será usada numeração de contingência por RE.</span>`;
+      btn.hidden = false;
+      btn.textContent = `⟳ Baixar talão (+${TALAO_PADRAO_LOCAL})`;
+      return;
+    }
+    if (!r.ativo || r.restantes === 0) {
+      banner.classList.add("warn");
+      titulo.textContent = `⚠ Talão ${r.ano} esgotado (0 restantes)`;
+      meta.innerHTML = `<span>Baixe um novo bloco de ${TALAO_PADRAO_LOCAL} números ao conectar. Enquanto estiver offline, novos autos usam contingência por RE.</span>`;
+      btn.hidden = false;
+      btn.textContent = `⟳ Baixar novo talão (+${TALAO_PADRAO_LOCAL})`;
+      return;
+    }
+    const baixo = r.restantes <= TALAO_AVISO_BAIXO;
+    banner.classList.toggle("warn", baixo);
+    titulo.textContent = `${baixo ? "⚠" : "📘"} Talão ${r.ano}: ${r.faixaTexto}`;
+    meta.innerHTML = `<span>Próximo: <b class="mono">${esc(r.proximo)}</b></span><span>Saldo: <b>${r.restantes} restante(s)</b></span>`;
+    btn.hidden = r.restantes > 10;
+    btn.textContent = `⟳ Baixar novo talão (+${TALAO_PADRAO_LOCAL})`;
+  }
+  function renderTalaoRowHtml(t, { showAgente = false } = {}) {
+    const usados = Math.max(0, t.usadoAte - t.inicio + 1);
+    const tam = Number(t.tamanho) || (t.fim - t.inicio + 1);
+    const rest = Math.max(0, t.fim - t.usadoAte);
+    const pct = Math.min(100, Math.round((usados / Math.max(1, tam)) * 100));
+    const esg = rest === 0 || t.status === "esgotado";
+    return `<div class="talao-row${esg ? " esgotado" : ""}">
+      <div class="talao-row-main">
+        <strong class="mono">${esc(fmtNumAuto(t.ano, t.inicio))} — ${esc(fmtNumAuto(t.ano, t.fim))}</strong>
+        <div class="talao-row-meta">
+          ${showAgente ? `<span><b>${esc(t.agentePosto)} ${esc(t.agenteNome)}</b> (RE ${esc(t.agenteMatricula)})</span>` : ""}
+          <span>Usados: <b>${usados}/${tam}</b></span>
+          <span>Restantes: <b>${rest}</b></span>
+          ${!esg ? `<span>Próximo: <b class="mono">${esc(fmtNumAuto(t.ano, t.usadoAte + 1))}</b></span>` : ""}
+        </div>
+      </div>
+      <div class="talao-row-stat">
+        <div class="talao-progress" aria-hidden="true"><span style="width:${pct}%"></span></div>
+        <span class="status ${esg ? "st-rascunho" : "badge-ativo"}">${esg ? "Esgotado" : "Ativo"}</span>
+      </div>
+    </div>`;
+  }
+  function renderSyncTalao() {
+    const resEl = $("#sync-talao-resumo");
+    const listEl = $("#sync-talao-lista");
+    const btn = $("#btn-sync-talao-renovar");
+    if (!resEl || !listEl) return;
+    const r = resumoTalaoAtual();
+    if (!r.temTalao) {
+      resEl.textContent = `Nenhum talão baixado em ${r.ano}. Conecte-se para receber ${TALAO_PADRAO_LOCAL} números exclusivos.`;
+      listEl.innerHTML = `<div class="vazio">Sem talão ativo no momento.</div>`;
+      if (btn) btn.hidden = false;
+      return;
+    }
+    resEl.textContent = `${r.taloes.length} talão(ões) em ${r.ano} · ${r.restantes} número(s) disponível(is) · Próximo: ${r.proximo || "—"}`;
+    listEl.innerHTML = [...r.taloes].reverse().map((t) => renderTalaoRowHtml(t)).join("");
+    if (btn) btn.hidden = r.restantes > 10;
+  }
+  async function ensureTalaoIfNeeded(forceNew = false, { feedback = false } = {}) {
+    if (!window.Cloud?.ensureTalao) return null;
+    if (!isOnline() || !window.Cloud.getUser?.()) {
+      if (feedback) toast("Conecte-se à internet com sua conta para baixar o talão.", true);
+      return null;
+    }
+    try {
+      const res = await window.Cloud.ensureTalao({ ano: anoAtualTalao(), forceNew, minRemaining: TALAO_AVISO_BAIXO });
+      reconciliarTaloesComAutos();
+      renderTalaoBanner();
+      if (currentRoute === "sync") renderSyncTalao();
+      if (feedback) {
+        if (res?.novoTalao) {
+          toast(`📘 Novo talão entregue: ${fmtNumAuto(res.novoTalao.ano, res.novoTalao.inicio)} a ${fmtNumAuto(res.novoTalao.ano, res.novoTalao.fim)} (${res.novoTalao.tamanho} números).`);
+        } else if (res?.remaining > 10) {
+          toast(`Você ainda possui ${res.remaining} números disponíveis no talão atual.`);
+        } else {
+          toast(`Talão atualizado (${res?.remaining || 0} restante(s)).`);
+        }
+      }
+      return res;
+    } catch (err) {
+      if (feedback) toast(err.message || "Falha ao baixar talão.", true);
+      return null;
+    }
+  }
+  function proximoNumero({ peek = false, demo = false } = {}) {
+    const ano = anoAtualTalao();
+    if (demo) {
+      const key = `bpa-demo-seq-${ano}`;
+      const maxDemo = (cacheAutos || []).filter((a) => String(a.numero || "").startsWith(`PMA-${ano}-DEMO-`))
+        .reduce((m, a) => Math.max(m, parseInt(String(a.numero).split("-").pop(), 10) || 0), 0);
+      const n = Math.max(parseInt(localStorage.getItem(key) || "0", 10), maxDemo) + 1;
+      localStorage.setItem(key, String(n));
+      return `PMA-${ano}-DEMO-${String(n).padStart(3, "0")}`;
+    }
+
+    const taloes = reconciliarTaloesComAutos(ano);
+    const ativo = taloes.find((t) => t.usadoAte < t.fim);
+    if (ativo) {
+      const nextSeq = ativo.usadoAte + 1;
+      if (!peek) {
+        ativo.usadoAte = nextSeq;
+        ativo.status = ativo.usadoAte >= ativo.fim ? "esgotado" : "ativo";
+        saveTaloesLocais(ano, taloes);
+        if (isOnline() && window.Cloud?.syncTalaoUsage) {
+          window.Cloud.syncTalaoUsage(ativo.id, ativo.usadoAte, ativo.fim).catch(() => {});
+        }
+      }
+      return fmtNumAuto(ano, nextSeq);
+    }
+
+    // Contingência offline sem colisão entre agentes usando os 4 últimos dígitos da Matrícula/RE
+    const agente = JSON.parse(localStorage.getItem("bpa-agente") || "{}");
+    const sess = window.Cloud?.getCachedSession?.() || {};
+    const reDigits = digits(agente.agenteMatricula || sess.matricula || "0000");
+    const re4 = (reDigits.slice(-4) || "0000").padStart(4, "0");
+    const prefix = `PMA-${ano}-R${re4}-`;
+    const key = `bpa-cont-${ano}-${re4}`;
+    const maxExist = (cacheAutos || []).filter((a) => String(a.numero || "").startsWith(prefix))
+      .reduce((m, a) => Math.max(m, parseInt(String(a.numero).slice(prefix.length), 10) || 0), 0);
     const n = Math.max(parseInt(localStorage.getItem(key) || "0", 10), maxExist) + 1;
-    localStorage.setItem(key, String(n));
-    return prefix + String(n).padStart(6, "0");
+    if (!peek) localStorage.setItem(key, String(n));
+    return prefix + String(n).padStart(3, "0");
+  }
+  function confirmarUsoNumero(numero) {
+    if (!numero || isDemoNumero(numero)) return;
+    if (isContingenciaNumero(numero)) {
+      const m = String(numero).match(/^PMA-(\d{4})-R(\d{4})-(\d+)$/);
+      if (m) {
+        const key = `bpa-cont-${m[1]}-${m[2]}`;
+        const prev = parseInt(localStorage.getItem(key) || "0", 10);
+        const cur = parseInt(m[3], 10) || 0;
+        if (cur > prev) localStorage.setItem(key, String(cur));
+      }
+      renderTalaoBanner();
+      return;
+    }
+    const p = parseTalaoNumero(numero);
+    if (!p) return;
+    const taloes = getTaloesLocais(p.ano);
+    const t = taloes.find((item) => p.seq >= item.inicio && p.seq <= item.fim);
+    if (!t) return;
+    if (p.seq > t.usadoAte) {
+      t.usadoAte = p.seq;
+      t.status = t.usadoAte >= t.fim ? "esgotado" : "ativo";
+      saveTaloesLocais(p.ano, taloes);
+      if (isOnline() && window.Cloud?.syncTalaoUsage) {
+        window.Cloud.syncTalaoUsage(t.id, t.usadoAte, t.fim).catch(() => {});
+      }
+    }
+    const rest = taloes.reduce((s, item) => s + Math.max(0, item.fim - item.usadoAte), 0);
+    renderTalaoBanner();
+    if (currentRoute === "sync") renderSyncTalao();
+    if (rest <= TALAO_AVISO_BAIXO && isOnline()) {
+      ensureTalaoIfNeeded(false).catch(() => {});
+    }
   }
 
   // ======================================================================
   // Modelo
   // ======================================================================
-  function novoAuto() {
+  function novoAuto({ demo = false } = {}) {
     const agente = JSON.parse(localStorage.getItem("bpa-agente") || "{}");
-    const numero = proximoNumero();
+    const numero = proximoNumero({ peek: !demo, demo });
     return {
       id: uid(), numero, status: "rascunho", criadoEm: new Date().toISOString(),
       f: {
@@ -269,7 +552,15 @@
         }
       } else {
         const reaproveitar = wiz.auto && !wiz.dirty && !cacheAutos.some((a) => a.id === wiz.auto.id);
-        if (reaproveitar) { wiz.auto.f.dataHora = nowLocalInput(); wiz.auto.artigoId = null; wiz.auto.enquadramentos = []; abrirAssistente(wiz.auto); }
+        if (reaproveitar) {
+          const numAtual = proximoNumero({ peek: true });
+          wiz.auto.numero = numAtual;
+          wiz.auto.f.numero = numAtual;
+          wiz.auto.f.dataHora = nowLocalInput();
+          wiz.auto.artigoId = null;
+          wiz.auto.enquadramentos = [];
+          abrirAssistente(wiz.auto);
+        }
         else abrirAssistente(novoAuto());
       }
     }
@@ -343,6 +634,8 @@
 
   async function renderPainel() {
     const autos = await refreshCache();
+    reconciliarTaloesComAutos();
+    renderTalaoBanner();
     $("#kpi-total").textContent = autos.length;
     $("#kpi-pend").textContent = autos.filter((a) => a.status === "pendente").length;
     $("#kpi-termos").textContent = autos.reduce((n, a) => n + (a.f?.apreensaoAtivo ? 1 : 0) + (a.f?.embargoAtivo ? 1 : 0), 0);
@@ -465,6 +758,7 @@
     limparErrosEtapa();
     $("#wiz-title").textContent = auto.criadoEm && cacheAutos.some((a) => a.id === auto.id) ? "Editar Auto" : "Lavrar Novo Auto";
     $("#wiz-numero").textContent = auto.numero;
+    atualizarHintNumeroAuto(auto.numero);
     $("#wiz-status-label").textContent = statusLabel[auto.status] || "Novo";
     $$(".invalid", form).forEach((el) => el.classList.remove("invalid"));
     atualizarRegiao(); atualizarPessoa(); validarDocumento(false);
@@ -1579,6 +1873,7 @@
       toast("Falha ao salvar no dispositivo: " + err.message, true);
       throw err;
     }
+    confirmarUsoNumero(a.numero);
     wiz.dirty = false;
     await refreshCache();
     $("#wiz-status-label").textContent = statusLabel[status];
@@ -1911,8 +2206,41 @@
 
       renderAdminInvites();
       filtrarUsuariosAdmin();
+      await renderAdminTaloes();
     } catch (err) {
       if (listEl) listEl.innerHTML = `<div class="vazio">${esc(err.message || "Falha ao carregar usuários.")}</div>`;
+    }
+  }
+
+  async function renderAdminTaloes() {
+    const cloud = window.Cloud;
+    const ano = anoAtualTalao();
+    if ($("#adm-talao-ano")) $("#adm-talao-ano").textContent = ano;
+    const listEl = $("#admin-taloes-list");
+    if (!cloud?.getTaloesAdminOverview || !isOnline() || !cloud.getUser?.()) {
+      if (listEl) listEl.innerHTML = `<div class="vazio">Conecte-se à internet com sua conta de administrador para gerenciar os talões.</div>`;
+      return;
+    }
+    try {
+      const { config, taloes } = await cloud.getTaloesAdminOverview(ano);
+      const ult = Number(config?.ultimoAlocado) || 0;
+      const tam = Number(config?.tamanhoPadrao) || TALAO_PADRAO_LOCAL;
+      if ($("#adm-talao-ultimo")) $("#adm-talao-ultimo").textContent = ult ? fmtNumAuto(ano, ult) : "Nenhum";
+      if ($("#adm-talao-prox")) $("#adm-talao-prox").textContent = fmtNumAuto(ano, ult + 1);
+      if ($("#adm-talao-tam")) $("#adm-talao-tam").textContent = String(tam);
+      if ($("#adm-talao-qtd")) $("#adm-talao-qtd").textContent = String((taloes || []).length);
+      if ($("#adm-cfg-proximo")) {
+        $("#adm-cfg-proximo").min = String(ult + 1);
+        $("#adm-cfg-proximo").value = String(ult + 1);
+      }
+      if ($("#adm-cfg-tamanho")) $("#adm-cfg-tamanho").value = String(tam);
+      if (listEl) {
+        listEl.innerHTML = (taloes || []).length
+          ? taloes.map((t) => renderTalaoRowHtml(t, { showAgente: true })).join("")
+          : `<div class="vazio">Nenhum talão entregue em ${ano} ainda. O primeiro agente cadastrado receberá automaticamente ${fmtNumAuto(ano, ult + 1)} a ${fmtNumAuto(ano, ult + tam)}.</div>`;
+      }
+    } catch (err) {
+      if (listEl) listEl.innerHTML = `<div class="vazio">${esc(err.message || "Falha ao carregar talões.")}</div>`;
     }
   }
 
@@ -1998,6 +2326,7 @@
           </div>
         </div>
         <div class="user-actions">
+          ${ativo ? `<button type="button" class="btn btn-ghost btn-sm" data-adm-act="give-talao" data-uid="${esc(u.uid)}">📘 + Talão</button>` : ""}
           ${canEdit ? `<button type="button" class="btn btn-ghost btn-sm" data-adm-act="edit" data-uid="${esc(u.uid)}">✎ Editar</button>` : ""}
           ${canBlock ? `<button type="button" class="btn ${ativo ? "btn-ghost" : "btn-primary"} btn-sm" data-adm-act="${ativo ? "block" : "unblock"}" data-uid="${esc(u.uid)}">${ativo ? "🚫 Bloquear" : "✔ Desbloquear"}</button>` : ""}
           ${canToggleAdmin ? `<button type="button" class="btn btn-amber btn-sm" data-adm-act="${isAdmUser ? "demote" : "promote"}" data-uid="${esc(u.uid)}">${isAdmUser ? "⬇ Rebaixar" : "⭐ Tornar Admin"}</button>` : ""}
@@ -2107,6 +2436,17 @@
 
     if (act === "edit") {
       abrirModalEditarUsuario(u);
+    } else if (act === "give-talao") {
+      try {
+        b.disabled = true;
+        const novo = await window.Cloud.allocateTalaoForAgente(u, anoAtualTalao());
+        toast(`📘 Talão entregue para ${u.posto} ${u.nomeGuerra}: ${fmtNumAuto(novo.ano, novo.inicio)} a ${fmtNumAuto(novo.ano, novo.fim)}.`);
+        await renderAdminTaloes();
+      } catch (err) {
+        toast(err.message || "Falha ao entregar talão.", true);
+      } finally {
+        b.disabled = false;
+      }
     } else if (act === "block" || act === "unblock") {
       try {
         await window.Cloud.setAgenteAtivo(u.uid, act === "unblock");
@@ -2185,15 +2525,21 @@
     const btn = $("#gate-btn-salvar");
     btn.disabled = true;
     try {
-      await window.Cloud.saveProfile({
+      const saved = await window.Cloud.saveProfile({
         posto: $("#gatePosto").value,
         nomeGuerra: $("#gateNome").value,
         matricula: $("#gateMatricula").value,
         unidade: $("#gateUnidade").value
       });
-      toast("Cadastro concluído! Bem-vindo ao AI-e BPA.");
+      const novoT = saved?._talaoResult?.novoTalao;
+      if (novoT) {
+        toast(`✔ Cadastro concluído! Talão entregue: ${fmtNumAuto(novoT.ano, novoT.inicio)} a ${fmtNumAuto(novoT.ano, novoT.fim)} (${novoT.tamanho} números).`);
+      } else {
+        toast("Cadastro concluído! Bem-vindo ao AI-e BPA.");
+      }
       renderContaUI();
       updateAccessGate();
+      renderTalaoBanner();
     } catch (err) {
       toast(err.message || "Falha ao concluir cadastro.", true);
     } finally {
@@ -2284,8 +2630,47 @@
   window.addEventListener("bpa:auth-changed", () => {
     renderContaUI();
     updateAccessGate();
+    reconciliarTaloesComAutos();
+    renderTalaoBanner();
     if (isAccessUnlocked() && currentRoute === "sync") renderSync();
     if (isAccessUnlocked() && currentRoute === "admin" && isCurrentUserAdmin()) renderAdmin();
+  });
+
+  window.addEventListener("bpa:taloes-changed", () => {
+    reconciliarTaloesComAutos();
+    renderTalaoBanner();
+    if (currentRoute === "sync") renderSyncTalao();
+    if (currentRoute === "novo" && wiz.auto) atualizarHintNumeroAuto(wiz.auto.numero);
+  });
+
+  $("#btn-talao-renovar")?.addEventListener("click", async () => {
+    const btn = $("#btn-talao-renovar");
+    if (btn) btn.disabled = true;
+    try { await ensureTalaoIfNeeded(true, { feedback: true }); }
+    finally { if (btn) btn.disabled = false; }
+  });
+  $("#btn-sync-talao-renovar")?.addEventListener("click", async () => {
+    const btn = $("#btn-sync-talao-renovar");
+    if (btn) btn.disabled = true;
+    try { await ensureTalaoIfNeeded(true, { feedback: true }); }
+    finally { if (btn) btn.disabled = false; }
+  });
+  $("#form-admin-talao-cfg")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("#btn-save-talao-cfg");
+    if (btn) btn.disabled = true;
+    try {
+      const ano = anoAtualTalao();
+      const prox = Number($("#adm-cfg-proximo")?.value);
+      const tam = Number($("#adm-cfg-tamanho")?.value);
+      const cfg = await window.Cloud.updateTaloesConfig(ano, { proximoNumero: prox, tamanhoPadrao: tam });
+      toast(`Configuração de ${ano} salva! Próximo: ${fmtNumAuto(ano, cfg.ultimoAlocado + 1)} (${cfg.tamanhoPadrao} por talão).`);
+      await renderAdminTaloes();
+    } catch (err) {
+      toast(err.message || "Falha ao salvar configuração de talões.", true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   });
 
   // ======================================================================
@@ -2294,6 +2679,9 @@
   async function renderSync() {
     renderContaUI();
     const autos = await refreshCache();
+    reconciliarTaloesComAutos();
+    renderTalaoBanner();
+    renderSyncTalao();
     const pend = autos.filter((a) => a.status === "pendente");
     const ras = autos.filter((a) => a.status === "rascunho").length;
     const sinc = autos.filter((a) => a.status === "sincronizado").length;
@@ -2990,7 +3378,7 @@
 
   $("#btn-demo").addEventListener("click", async () => {
     await refreshCache();
-    const a = novoAuto();
+    const a = novoAuto({ demo: true });
     Object.assign(a.f, {
       tipoDocumento: "Auto de Infração Ambiental", bioma: "Amazônia", municipio: "Açailândia",
       latitude: "-4.947500", longitude: "-47.500400", gpsPrecisao: 6,
