@@ -3040,6 +3040,7 @@
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (hadController && !reloading) {
         reloading = true;
+        try { sessionStorage.setItem("bpa-skip-splash-once", "1"); } catch {}
         location.reload();
       }
     });
@@ -3070,6 +3071,113 @@
     });
   }
 
+  // Probe real discrete display transition support (Firefox parses allow-discrete without transitioning display)
+  let supportsDisplayTransition;
+  function canTransitionDisplay() {
+    if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+    if (!window.CSS?.supports?.("transition-behavior", "allow-discrete") || !document.body) {
+      return false;
+    }
+    const probe = document.createElement("div");
+    probe.style.cssText = "transition: display 1s allow-discrete !important; display: block;";
+    document.body.appendChild(probe);
+    getComputedStyle(probe).display;
+    probe.style.display = "none";
+    supportsDisplayTransition = getComputedStyle(probe).display === "block";
+    probe.remove();
+    return supportsDisplayTransition;
+  }
+
+  function initSplash() {
+    const splash = $("#app-splash");
+    if (!splash) return;
+    const statusEl = $("#splash-status");
+
+    try {
+      if (sessionStorage.getItem("bpa-skip-splash-once") === "1") {
+        sessionStorage.removeItem("bpa-skip-splash-once");
+        splash.hidden = true;
+        splash.setAttribute("aria-hidden", "true");
+        return;
+      }
+    } catch {}
+
+    const prefersReducedMotion = Boolean(
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+    const timers = [];
+    let dismissed = false;
+
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        dismissSplash();
+      }
+    };
+
+    const cleanup = () => {
+      while (timers.length) clearTimeout(timers.pop());
+      document.removeEventListener("keydown", onKeyDown);
+      splash.removeEventListener("click", dismissSplash);
+    };
+
+    async function dismissSplash() {
+      if (dismissed) return;
+      dismissed = true;
+      cleanup();
+      splash.setAttribute("aria-hidden", "true");
+
+      if (canTransitionDisplay() && !prefersReducedMotion) {
+        splash.hidden = true;
+      } else {
+        splash.setAttribute("data-closing", "");
+      }
+
+      const animations = typeof splash.getAnimations === "function" ? splash.getAnimations() : [];
+      if (animations.length > 0 && !prefersReducedMotion) {
+        await Promise.race([
+          Promise.allSettled(animations.map((a) => a.finished)),
+          new Promise((r) => setTimeout(r, 500))
+        ]);
+      } else if (prefersReducedMotion && animations.length > 0) {
+        await Promise.race([
+          Promise.allSettled(animations.map((a) => a.finished)),
+          new Promise((r) => setTimeout(r, 150))
+        ]);
+      }
+
+      splash.removeAttribute("data-closing");
+      splash.hidden = true;
+    }
+
+    if (statusEl) {
+      statusEl.textContent = "Inicializando sistema AI-e BPA…";
+      if (!prefersReducedMotion) {
+        timers.push(setTimeout(() => {
+          if (!dismissed) statusEl.textContent = "Carregando base legal (82 artigos) e 217 municípios…";
+        }, 420));
+        timers.push(setTimeout(() => {
+          if (!dismissed) statusEl.textContent = "Sistema pronto para operação em campo";
+        }, 920));
+      }
+    }
+
+    splash.addEventListener("click", dismissSplash);
+    document.addEventListener("keydown", onKeyDown);
+
+    const autoDelay = prefersReducedMotion ? 550 : 1400;
+    timers.push(setTimeout(dismissSplash, autoDelay));
+    timers.push(setTimeout(() => {
+      if (!splash.hidden) {
+        cleanup();
+        splash.setAttribute("aria-hidden", "true");
+        splash.removeAttribute("data-closing");
+        splash.hidden = true;
+      }
+    }, 2600));
+  }
+
+  initSplash();
   aplicarModoGuiado(localStorage.getItem(GUIA_KEY) !== "0");
   renderSituacoes();
   renderNet();

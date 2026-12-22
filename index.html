@@ -12,9 +12,33 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=17">
+  <link rel="stylesheet" href="css/styles.css?v=18">
 </head>
 <body class="gate-locked">
+  <!-- ================= TELA DE INICIAÇÃO (SPLASH) ================= -->
+  <div id="app-splash" class="app-splash" role="status" aria-live="polite" aria-label="Iniciando AI-e BPA">
+    <div class="splash-inner">
+      <div class="splash-emblem" aria-hidden="true">
+        <span class="splash-glow"></span>
+        <span class="splash-ring"></span>
+        <img class="splash-brasao" src="assets/brasao.png?v=5" alt="Brasão do Batalhão de Polícia Ambiental" width="128" height="125" fetchpriority="high">
+      </div>
+      <div class="splash-brand">
+        <span class="splash-pill">Polícia Militar do Maranhão • PMMA</span>
+        <p class="splash-title">Batalhão de Polícia Ambiental</p>
+        <p class="splash-sub">Auto de Infração Eletrônico • AI-e BPA</p>
+      </div>
+      <div class="splash-loader">
+        <div class="splash-bar" aria-hidden="true"><span class="splash-bar-fill"></span></div>
+        <p id="splash-status" class="splash-status">Inicializando sistema AI-e BPA…</p>
+      </div>
+    </div>
+    <div class="splash-foot">
+      <span>Operação em Campo • Offline-First</span>
+      <span class="splash-skip">Toque na tela para pular</span>
+    </div>
+  </div>
+
   <!-- ================= PORTÃO DE ACESSO (LOGIN + CADASTRO OBRIGATÓRIO) ================= -->
   <section id="auth-gate" class="auth-gate" aria-labelledby="gate-title">
     <div class="gate-card">
@@ -867,6 +891,6 @@
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
   <script type="module" src="js/cloud.js?v=17"></script>
-  <script src="js/app.js?v=18"></script>
+  <script src="js/app.js?v=19"></script>
 </body>
 </html>
