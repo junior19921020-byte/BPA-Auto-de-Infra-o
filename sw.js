@@ -1,16 +1,19 @@
 /* Service Worker — cache do app shell para operação offline em campo. */
-const CACHE = "bpa-aie-v28";
+const CACHE = "bpa-aie-v29";
 const SHELL = [
   "./",
   "./index.html",
   "./baixar.html",
-  "./css/styles.css?v=24",
+  "./vendor/leaflet/leaflet.css?v=1",
+  "./css/styles.css?v=25",
   "./js/municipios.js?v=2",
   "./js/legislation.js?v=7",
   "./js/db.js",
   "./js/firebase-config.js",
   "./js/cloud.js?v=19",
-  "./js/app.js?v=26",
+  "./vendor/leaflet/leaflet.js?v=1",
+  "./js/mapa-area.js?v=1",
+  "./js/app.js?v=27",
   "./manifest.webmanifest",
   "./assets/brasao.png?v=5",
   "./assets/brasao.png",

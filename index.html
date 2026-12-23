@@ -18,7 +18,8 @@
     .splash-inner{display:flex;flex-direction:column;align-items:center;text-align:center}
     .splash-brasao{width:128px;height:125px;object-fit:contain;opacity:1}
   </style>
-  <link rel="stylesheet" href="css/styles.css?v=24">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1">
+  <link rel="stylesheet" href="css/styles.css?v=25">
 </head>
 <body class="gate-locked">
   <!-- ================= TELA DE INICIAÇÃO (SPLASH) ================= -->
@@ -238,7 +239,7 @@
         <!-- ---------- ETAPA 1 ---------- -->
         <fieldset class="step card" data-step="1">
           <legend>Etapa 1 — Documento e Local</legend>
-          <div class="guia-banner" data-guia><b>Dica — Etapa 1:</b> Toque em <b>📍 Capturar GPS</b> ou digite as coordenadas em <b>Graus, Minutos e Segundos (GMS)</b> e toque em <b>🔍 Buscar no mapa</b> para localizar município, endereço e bioma automaticamente. Sem sinal, o bioma e a conversão GMS ↔ decimal continuam funcionando.</div>
+          <div class="guia-banner" data-guia><b>Dica — Etapa 1:</b> Toque em <b>📍 Capturar GPS</b> ou digite as coordenadas em <b>Graus, Minutos e Segundos (GMS)</b>. Para saber quantos metros (m² e hectares) tem a área, toque em <b>📐 Medir área no mapa</b> e marque os cantos no satélite ou pelo GPS andando.</div>
           <div class="grid">
             <label class="col-6">Tipo de documento
               <select name="tipoDocumento" required>
@@ -283,6 +284,7 @@
                 <div class="gps-actions">
                   <button type="button" class="btn btn-amber btn-sm" id="btn-gps">📍 Capturar GPS</button>
                   <button type="button" class="btn btn-primary btn-sm" id="btn-geo-lookup" title="Buscar no mapa e identificar município, endereço e bioma pelas coordenadas">🔍 Buscar no mapa</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-abrir-mapa" title="Abrir mapa interativo para visualizar ou medir a área em m² e hectares">📐 Medir área no mapa</button>
                   <a id="gps-map-link" class="btn btn-ghost btn-sm gps-map-link" href="#" target="_blank" rel="noopener noreferrer" hidden>🗺 Abrir Google Maps</a>
                 </div>
               </div>
@@ -346,12 +348,33 @@
                 <div class="gps-map-head">
                   <span id="gps-map-caption" class="gps-map-caption mono"></span>
                   <div class="gps-map-tools">
-                    <button type="button" class="btn btn-ghost btn-xs" id="btn-map-road" aria-pressed="true">🗺 Mapa</button>
-                    <button type="button" class="btn btn-ghost btn-xs" id="btn-map-sat" aria-pressed="false">🛰 Satélite</button>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-map-sat" aria-pressed="true">🛰 Satélite</button>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-map-road" aria-pressed="false">🗺 Mapa</button>
                     <button type="button" class="btn btn-ghost btn-xs" id="btn-map-close" aria-label="Fechar mapa">✕</button>
                   </div>
                 </div>
-                <iframe id="gps-map-frame" class="gps-map-frame" title="Mapa da localização GPS" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+                <div id="gps-map-offline-banner" class="gps-map-offline" hidden>Modo offline: sem imagem de satélite, mas você pode marcar os vértices pelo GPS e calcular a área normalmente.</div>
+                <div id="gps-map-canvas" class="gps-map-canvas" role="application" aria-label="Mapa interativo para localização e medição de área"></div>
+                <div class="area-tools">
+                  <button type="button" class="btn btn-amber btn-xs" id="btn-medir-area" aria-pressed="false">✏️ Desenhar área no mapa</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-area-add-gps">📍 + Vértice GPS</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-area-undo" disabled>↩ Desfazer</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-area-clear" disabled>🗑 Limpar</button>
+                </div>
+                <p id="area-draw-hint" class="area-draw-hint" hidden>Toque no mapa para marcar cada canto da área (mínimo 3 pontos) ou use <b>📍 + Vértice GPS</b> caminhando pelo perímetro. Arraste qualquer número para ajustar.</p>
+              </div>
+              <div id="area-result-bar" class="area-result-bar" hidden>
+                <div id="area-status-msg" class="area-status-msg" hidden></div>
+                <div id="area-kpis" class="area-kpis" hidden>
+                  <div class="area-kpi destaque"><small>Área (m²)</small><strong id="area-val-m2">0 m²</strong></div>
+                  <div class="area-kpi destaque"><small>Área (hectares)</small><strong id="area-val-ha">0,0000 ha</strong></div>
+                  <div class="area-kpi"><small>Perímetro</small><strong id="area-val-perim">0 m</strong></div>
+                  <div class="area-kpi"><small>Vértices</small><strong id="area-val-verts">0</strong></div>
+                </div>
+                <div id="area-actions" class="area-actions" hidden>
+                  <button type="button" class="btn btn-primary btn-xs" id="btn-area-aplicar-multa">💰 Usar na Multa (ha)</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-area-aplicar-embargo">🚫 Usar no Embargo (ha)</button>
+                </div>
               </div>
             </div>
             <label class="col-8">Endereço / Ponto de referência
@@ -957,7 +980,7 @@
     </div>
     <div class="guia-modal-body">
       <ol class="guia-steps">
-        <li><b>1. Local e GPS (GMS):</b> toque em <b>📍 Capturar GPS</b> ou digite as coordenadas em <b>Graus, Minutos e Segundos (GMS)</b> e toque em <b>🔍 Buscar no mapa</b> para localizar município, endereço, mapa e bioma automaticamente. Sem internet, a conversão GMS ↔ decimal e o bioma continuam funcionando.</li>
+        <li><b>1. Local, GPS (GMS) e Medição de Área:</b> toque em <b>📍 Capturar GPS</b> ou digite as coordenadas em <b>Graus, Minutos e Segundos (GMS)</b> e toque em <b>🔍 Buscar no mapa</b>. Toque em <b>📐 Medir área no mapa</b> para marcar os vértices (pelo satélite ou pelo GPS andando) e calcular automaticamente <b>m²</b>, <b>hectares</b> e <b>perímetro</b> — podendo enviar direto para a Multa ou Embargo.</li>
         <li><b>2. Dados do Autuado:</b> informe CPF (Pessoa Física) ou CNPJ (Pessoa Jurídica). O app valida os dígitos na hora.</li>
         <li><b>3. Enquadramento múltiplo e cálculo:</b> use os atalhos de <b>Ocorrências Comuns</b> ou busque pelo termo do fato (madeira, caça, fogo, som…). Ajuste quantidade/valor e clique em <b>+ Adicionar artigo ao Auto</b> — você pode incluir quantos artigos forem necessários. Use <b>✨ Gerar rascunho da descrição</b> para montar o texto base e complemente com os detalhes do local.</li>
         <li><b>4. Termos, Fotos e Assinaturas:</b> marque Apreensão ou Embargo apenas se aplicável, anexe até 4 fotos e colha as assinaturas. Se houver recusa, marque a caixa correspondente e registre 2 testemunhas.</li>
@@ -1008,6 +1031,8 @@
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
   <script type="module" src="js/cloud.js?v=19"></script>
-  <script src="js/app.js?v=26"></script>
+  <script src="vendor/leaflet/leaflet.js?v=1"></script>
+  <script src="js/mapa-area.js?v=1"></script>
+  <script src="js/app.js?v=27"></script>
 </body>
 </html>
