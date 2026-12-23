@@ -1802,6 +1802,158 @@ body.guia-off [data-guia] { display: none !important; }
   line-height: 1.4;
 }
 
+/* ---------------- Vínculo Legal Automático (Decreto ↔ Lei) ---------------- */
+.vinculo-box {
+  margin: .6rem 0;
+  padding: .65rem .75rem;
+  border-radius: 10px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-left: 4px solid #0369a1;
+  display: grid;
+  gap: .4rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.vinculo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.vinculo-k {
+  font-size: .78rem;
+  font-weight: 800;
+  color: #075985;
+  text-transform: uppercase;
+  letter-spacing: .02em;
+}
+.vinculo-texto {
+  font-size: .83rem;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.vinculo-alerta {
+  font-size: .8rem;
+  line-height: 1.4;
+  padding: .45rem .6rem;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #78350f;
+  font-weight: 600;
+}
+.vinculo-alerta.is-15587 {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+.vinculo-alerta.is-uc {
+  margin-top: .25rem;
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+.vinculo-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  min-width: 0;
+}
+.vinculo-btns .btn {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+  line-height: 1.2;
+}
+.enq-vinculo {
+  display: block;
+  margin-top: .2rem;
+  font-size: .77rem;
+  color: #075985;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.enq-penal-tag {
+  display: inline-block;
+  margin-top: .25rem;
+  margin-right: .3rem;
+  padding: .15rem .45rem;
+  border-radius: 6px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: .71rem;
+  font-weight: 700;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.enq-penal-tag.is-15587 {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+.enq-penal-tag.is-uc {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+.enq-ver-lei-btn {
+  margin-top: .25rem;
+  min-height: 26px;
+  padding: .15rem .45rem;
+  font-size: .72rem;
+}
+
+/* ---------------- Lei 9.605/98 (+ 15.587/26) & SNUC (9.985/00) ---------------- */
+.leg-card.lca, .leg-card.snuc {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.leg-card.lca { border-left: 4px solid #b91c1c; background: #fffafa; }
+.leg-card.lca.is-15587 { border-left-color: #991b1b; background: #fef2f2; }
+.leg-card.snuc { border-left: 4px solid #047857; background: #f4fdf8; }
+.leg-card.lca > *, .leg-card.snuc > * { min-width: 0; }
+.leg-card.lca .btn, .leg-card.snuc .btn {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+  line-height: 1.25;
+}
+.tag.lca-tag { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+.tag.lca-new-tag { background: #991b1b; color: #fff; margin-left: .25rem; }
+.tag.snuc-tag { background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+.lca-ref-banner {
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-left: 4px solid #991b1b;
+  border-radius: var(--radius);
+  padding: .9rem 1rem;
+}
+.lca-ref-banner h2 { margin: 0 0 .25rem; font-size: 1rem; color: #991b1b; }
+.lca-ref-banner > p { margin: 0 0 .5rem; font-size: .82rem; color: #7f1d1d; }
+.snuc-ref-banner {
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  background: #ecfdf5;
+  border: 1px solid #6ee7b7;
+  border-left: 4px solid #047857;
+  border-radius: var(--radius);
+  padding: .9rem 1rem;
+}
+.snuc-ref-banner h2 { margin: 0 0 .25rem; font-size: 1rem; color: #065f46; }
+.snuc-ref-banner > p { margin: 0 0 .5rem; font-size: .82rem; color: #064e3b; }
+.lca-ref-banner .cf-bullets, .snuc-ref-banner .cf-bullets { margin-bottom: 0; }
+
+
 
 
 

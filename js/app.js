@@ -1869,6 +1869,51 @@
       </button>`).join("");
   }
 
+  function obterContextoUcAtual() {
+    const ucs = Array.isArray(wiz.auto?.analiseAmbiental?.ucs) ? wiz.auto.analiseAmbiental.ucs : [];
+    return {
+      emUc: ucs.length > 0,
+      ucNomes: ucs.map((u) => u.nome).filter(Boolean)
+    };
+  }
+
+  function abrirModalLeiVinculada(refIds, tituloExtra = "") {
+    const modal = $("#modal-lei-vinculo");
+    const body = $("#modal-lei-body");
+    const title = $("#modal-lei-title");
+    const sub = $("#modal-lei-sub");
+    if (!modal || !body || typeof window.getRefLeiById !== "function") return;
+    const refs = (Array.isArray(refIds) ? refIds : [refIds])
+      .filter(Boolean)
+      .map((id) => window.getRefLeiById(id))
+      .filter(Boolean);
+    if (!refs.length) {
+      toast("Nenhum texto legal vinculado encontrado.", true);
+      return;
+    }
+    if (title) title.textContent = tituloExtra || (refs.length === 1 ? `${refs[0].artigo} — ${refs[0].titulo}` : `Leis Vinculadas (${refs.length})`);
+    if (sub) sub.textContent = refs.length === 1 ? refs[0].norma : "Fundamento legal completo para consulta em campo";
+    body.innerHTML = refs.map((r) => {
+      const cls = r.id.startsWith("LCA-") ? `leg-card lca${r.destaque15587 ? " is-15587" : ""}`
+        : r.id.startsWith("SNUC-") ? "leg-card snuc"
+          : "leg-card cf";
+      const tagCls = r.id.startsWith("LCA-") ? "tag lca-tag"
+        : r.id.startsWith("SNUC-") ? "tag snuc-tag"
+          : "tag cf-tag";
+      const tagLbl = r.id.startsWith("LCA-") ? (window.LCA_CAT || "Lei 9.605/98")
+        : r.id.startsWith("SNUC-") ? (window.SNUC_CAT || "SNUC")
+          : (window.CF_CAT || "Código Florestal");
+      return `<article class="${cls}">
+        <div><span class="${tagCls}">${esc(tagLbl)}</span>${r.destaque15587 ? `<span class="tag lca-new-tag">Lei 15.587/2026</span>` : ""} <small class="muted">${esc(r.norma)}</small></div>
+        <h3>${esc(r.artigo)} — ${esc(r.titulo)}</h3>
+        <p>${esc(r.resumo)}</p>
+        ${Array.isArray(r.detalhes) && r.detalhes.length ? `<ul class="cf-bullets">${r.detalhes.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
+        ${r.nota ? `<p class="nota">${esc(r.nota)}</p>` : ""}
+      </article>`;
+    }).join("");
+    modal.showModal();
+  }
+
   function criarEnquadramentoDeArtigo(art, { quantidade = 1, valorBase, acrescimo } = {}) {
     let q = quantidade === "" || quantidade == null ? 1 : quantidade;
     if (Number(q) === 1 && wiz?.areaParaMulta > 0 && String(art?.calc?.unidade || "").toLowerCase().includes("hectare")) {
@@ -1877,6 +1922,9 @@
     const vb = valorBase !== undefined ? valorBase : (art.calc.min ?? "");
     const ac = acrescimo !== undefined ? acrescimo : (art.calc.acrescimo ?? "");
     const { total, memoria } = window.calcularMulta(art.calc, { quantidade: q, valorBase: vb, acrescimo: ac });
+    const vinc = typeof window.obterVinculoLegal === "function"
+      ? window.obterVinculoLegal(art, obterContextoUcAtual())
+      : null;
     return {
       uid: uid(),
       modo: art.esfera === "municipal" ? "municipal_ilha" : "federal",
@@ -1885,7 +1933,13 @@
       artigo: art.artigo,
       titulo: art.titulo,
       norma: art.norma,
-      base: art.base,
+      base: vinc?.leisTexto || art.base,
+      vinculoLei: vinc?.leisTexto || art.base || "",
+      vinculoCombinado: vinc?.combinado || "",
+      alertaPenal: vinc?.alertaPenal || "",
+      destaque15587: Boolean(vinc?.destaque15587),
+      alertaUc: vinc?.alertaUc || "",
+      vinculoRefIds: (vinc?.refs || []).map((r) => r.id),
       resumo: art.resumo,
       quantidade: q,
       valorBase: vb,
@@ -2138,7 +2192,10 @@
     if (!list.length) {
       el.innerHTML = `<div class="enq-empty">Nenhum artigo adicionado ainda. Escolha uma <b>Ocorrência Comum</b> acima ou selecione um artigo na lista.</div>`;
     } else {
-      el.innerHTML = list.map((it, i) => `
+      el.innerHTML = list.map((it, i) => {
+        const vincTxt = it.vinculoLei || it.base || "";
+        const refIds = Array.isArray(it.vinculoRefIds) ? it.vinculoRefIds.filter(Boolean) : [];
+        return `
         <div class="enq-item ${wiz.editEnqUid === it.uid ? "is-editing" : ""} ${it.modo !== "federal" ? "is-municipal" : ""}">
           <div class="enq-item-top">
             <div class="enq-item-info">
@@ -2148,6 +2205,10 @@
               </div>
               <b>${esc(it.artigo)}${it.titulo && norm(it.titulo) !== norm(it.artigo) ? ` — ${esc(it.titulo)}` : ""}</b>
               <span class="enq-item-norma">${esc(it.norma || "")}</span>
+              ${vincTxt && vincTxt !== it.norma ? `<span class="enq-vinculo">⚖ Vínculo: ${esc(vincTxt)}</span>` : ""}
+              ${it.alertaPenal ? `<span class="enq-penal-tag ${it.destaque15587 ? "is-15587" : ""}">${it.destaque15587 ? "🚨 Lei 15.587/2026: " : "⚖ Crime/Base: "}${esc(it.alertaPenal)}</span>` : ""}
+              ${it.alertaUc ? `<span class="enq-penal-tag is-uc">🛡 ${esc(it.alertaUc)}</span>` : ""}
+              ${refIds.length ? `<div><button type="button" class="btn btn-ghost btn-xs enq-ver-lei-btn" data-ver-lei-all="${esc(refIds.join(","))}" data-ver-lei-titulo="${esc(it.artigo)}">📖 Ver lei vinculada</button></div>` : ""}
               ${it.memoria ? `<span class="enq-item-mem">${esc(it.memoria)}</span>` : ""}
             </div>
             <div class="enq-item-side">
@@ -2158,7 +2219,8 @@
               </div>
             </div>
           </div>
-        </div>`).join("");
+        </div>`;
+      }).join("");
     }
     const dicaEl = $("#enq-dica-termo");
     if (dicaEl) {
@@ -2172,6 +2234,12 @@
   }
 
   $("#enq-lista")?.addEventListener("click", (e) => {
+    const vl = e.target.closest("[data-ver-lei-all]");
+    if (vl) {
+      const ids = String(vl.dataset.verLeiAll || "").split(",").map((s) => s.trim()).filter(Boolean);
+      abrirModalLeiVinculada(ids, vl.dataset.verLeiTitulo ? `Leis vinculadas — ${vl.dataset.verLeiTitulo}` : "");
+      return;
+    }
     const rm = e.target.closest("[data-enq-rm]");
     if (rm && wiz.auto) {
       const targetUid = rm.dataset.enqRm;
@@ -2216,8 +2284,10 @@
     if (enqs.length) {
       enqs.forEach((it, idx) => {
         const res = it.resumo || it.titulo || "";
+        const vinc = it.vinculoLei || it.base || "";
+        const vincTxt = vinc && vinc !== it.norma ? ` c/c ${vinc}` : "";
         const mem = it.memoria ? ` [${it.memoria}]` : "";
-        linhas.push(`${idx + 1}) ${it.artigo}${it.norma ? ` — ${it.norma}` : ""}: ${res}${mem}`);
+        linhas.push(`${idx + 1}) ${it.artigo}${it.norma ? ` — ${it.norma}` : ""}${vincTxt}: ${res}${mem}`);
       });
     } else {
       linhas.push("- [Selecione ou descreva o artigo infringido]");
@@ -2303,6 +2373,37 @@
     const c = art.calc;
     $("#calc-artigo").textContent = `${art.artigo} — ${art.titulo}`;
     $("#calc-faixa").textContent = `${art.norma} · Multa: ${window.descreverFaixa(c)}`;
+    const vincBox = $("#calc-vinculo-box");
+    const vinc = typeof window.obterVinculoLegal === "function"
+      ? window.obterVinculoLegal(art, obterContextoUcAtual())
+      : null;
+    if (vincBox && vinc) {
+      $("#calc-vinculo-texto").textContent = vinc.combinado || art.base || "";
+      const alertaEl = $("#calc-vinculo-alerta");
+      if (alertaEl) {
+        const msgs = [];
+        if (vinc.alertaPenal) msgs.push(vinc.alertaPenal);
+        if (vinc.alertaUc) msgs.push(`🛡 ${vinc.alertaUc}`);
+        if (msgs.length) {
+          alertaEl.textContent = msgs.join(" ");
+          alertaEl.classList.toggle("is-15587", Boolean(vinc.destaque15587));
+          alertaEl.classList.toggle("is-uc", Boolean(vinc.alertaUc && !vinc.alertaPenal));
+          alertaEl.hidden = false;
+        } else {
+          alertaEl.hidden = true;
+          alertaEl.textContent = "";
+        }
+      }
+      const btnsEl = $("#calc-vinculo-btns");
+      if (btnsEl) {
+        btnsEl.innerHTML = (vinc.refs || []).map((r) =>
+          `<button type="button" class="btn btn-ghost btn-xs" data-ver-lei="${esc(r.id)}">📖 Ver ${esc(r.artigo.split(" (")[0])}</button>`
+        ).join("");
+      }
+      vincBox.hidden = false;
+    } else if (vincBox) {
+      vincBox.hidden = true;
+    }
     const show = (k, v) => ($(`[data-calc="${k}"]`).hidden = !v);
     show("quantidade", c.tipo !== "faixa_total");
     show("valorBase", c.tipo === "faixa_unidade" || c.tipo === "faixa_total" || (c.tipo === "base_acrescimo" && c.base == null));
@@ -2322,6 +2423,10 @@
       guiaNota.hidden = false;
     }
   }
+  $("#calc-vinculo-btns")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ver-lei]");
+    if (b) abrirModalLeiVinculada([b.dataset.verLei]);
+  });
 
   function recalcular() {
     if (!wiz.auto) return;
@@ -2768,18 +2873,65 @@
       </div>
     </section>`;
   }
+  function renderLcaRefBanner() {
+    return `<section class="lca-ref-banner" aria-label="Resumo Lei 15.587/2026">
+      <h2>Novidades da Lei nº 15.587/2026 (alterou a Lei nº 9.605/1998)</h2>
+      <p>Publicada no DOU em 16/12/2026 · Vigência imediata (irretroativa para fatos anteriores)</p>
+      <ul class="cf-bullets">
+        <li><b>Novo crime de tráfico (art. 29-A):</b> venda, guarda, cativeiro, depósito ou transporte de fauna silvestre ou exótica — reclusão de <b>2 a 5 anos</b> (<b>3 a 8 anos</b> se qualificada: ameaçada, UC, lucro, maus-tratos ou interestadual).</li>
+        <li><b>Aumento de penas:</b> <b>art. 29</b> (caça/captura) e <b>art. 30</b> (peles/couros) sobem para reclusão de <b>2 a 5 anos</b> e multa.</li>
+        <li><b>Maus-tratos (art. 32):</b> novos <b>§1º-D</b> (silvestres nativos/migratórios) e <b>§1º-E</b> (equídeos: cavalos, jumentos e mulas) com reclusão de <b>2 a 5 anos</b> e multa.</li>
+        <li><b>Revogações e vetos:</b> revogados o perdão judicial na guarda doméstica (art. 29, §2º), o art. 29, §1º, III e o art. 31. Vetados o §4º do art. 29-A e o §4º do art. 32 (Mensagem nº 973/2026).</li>
+      </ul>
+    </section>`;
+  }
+  function renderSnucRefBanner() {
+    return `<section class="snuc-ref-banner" aria-label="Resumo SNUC Lei 9.985/2000">
+      <h2>Guia Rápido — SNUC (Lei Federal nº 9.985/2000)</h2>
+      <p>Sistema Nacional de Unidades de Conservação · c/c Decreto nº 6.514/2008, arts. 84 a 93 e Lei nº 9.605/1998, art. 40</p>
+      <ul class="cf-bullets">
+        <li><b>Proteção Integral (arts. 8º a 13):</b> ESEC, REBIO, Parque, MONA e REVIS — apenas uso indireto (ex.: PE Bacanga, PE Rangedor, PN Lençóis, REBIO Gurupi).</li>
+        <li><b>Uso Sustentável (arts. 14 a 21):</b> APA, ARIE, FLONA, RESEX, FAUNA, RDS e RPPN (ex.: APA Itapiracó, APA Maracanã, RESEX Cururupu).</li>
+        <li><b>Zona de Amortecimento (art. 25) e agravante (art. 93 Dec. 6.514):</b> infrações em UC ou seu entorno podem ter <b>multa em dobro</b> quando a UC não for elementar do tipo.</li>
+      </ul>
+    </section>`;
+  }
   function renderLegislacao() {
+    const lcaCat = window.LCA_CAT || "Lei 9.605/98 + 15.587/26";
+    const snucCat = window.SNUC_CAT || "SNUC (Lei 9.985/00)";
     const cfCat = window.CF_CAT || "Código Florestal (APP/RL)";
-    $("#leg-chips").innerHTML = ["", ...window.CATEGORIAS, cfCat].map((c) =>
+    $("#leg-chips").innerHTML = ["", ...window.CATEGORIAS, lcaCat, snucCat, cfCat].map((c) =>
       `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${legCat === c}">${c || "Todas"}</button>`).join("");
     const q = norm($("#leg-busca").value);
-    const listLeg = legCat === cfCat ? [] : window.LEGISLACAO.filter((a) => (!legCat || a.categoria === legCat) &&
+    const matchRef = (c) => !q || norm([c.artigo, c.titulo, c.resumo, (c.detalhes || []).join(" "), c.palavras, c.norma].join(" ")).includes(q);
+    const onlyRef = legCat === lcaCat || legCat === snucCat || legCat === cfCat;
+
+    const listLeg = onlyRef ? [] : window.LEGISLACAO.filter((a) => (!legCat || a.categoria === legCat) &&
       (!q || norm([a.artigo, a.titulo, a.resumo, a.palavras, a.norma].join(" ")).includes(q)));
+    const listLca = (!legCat || legCat === lcaCat) && Array.isArray(window.LEI_CRIMES_AMBIENTAIS)
+      ? window.LEI_CRIMES_AMBIENTAIS.filter(matchRef)
+      : [];
+    const listSnuc = (!legCat || legCat === snucCat) && Array.isArray(window.LEI_SNUC)
+      ? window.LEI_SNUC.filter(matchRef)
+      : [];
     const listCf = (!legCat || legCat === cfCat) && Array.isArray(window.CODIGO_FLORESTAL)
-      ? window.CODIGO_FLORESTAL.filter((c) => !q || norm([c.artigo, c.titulo, c.resumo, (c.detalhes || []).join(" "), c.palavras, c.norma].join(" ")).includes(q))
+      ? window.CODIGO_FLORESTAL.filter(matchRef)
       : [];
 
-    const bannerHtml = legCat === cfCat ? renderCfRefBanner() : "";
+    const bannerHtml = legCat === lcaCat ? renderLcaRefBanner()
+      : legCat === snucCat ? renderSnucRefBanner()
+        : legCat === cfCat ? renderCfRefBanner()
+          : "";
+    const renderRefCard = (c, cls, tagCls, tagLbl) => `
+      <article class="leg-card ${cls}${c.destaque15587 ? " is-15587" : ""}">
+        <div><span class="tag ${tagCls}">${esc(tagLbl)}</span>${c.destaque15587 ? `<span class="tag lca-new-tag">Lei 15.587/2026</span>` : ""} <small class="muted">${esc(c.norma)}</small></div>
+        <h3>${esc(c.artigo)} — ${esc(c.titulo)}</h3>
+        <p>${esc(c.resumo)}</p>
+        ${Array.isArray(c.detalhes) && c.detalhes.length ? `<ul class="cf-bullets">${c.detalhes.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
+        ${c.nota ? `<p class="nota">${esc(c.nota)}</p>` : ""}
+        ${c.enquadramentoId ? `<div><button type="button" class="btn btn-primary btn-sm" data-aplicar="${esc(c.enquadramentoId)}">${esc(c.enquadramentoLabel || "Aplicar infração relacionada →")}</button></div>` : ""}
+      </article>`;
+
     const cardsLeg = listLeg.map((a) => `
       <article class="leg-card ${a.esfera === "municipal" ? "municipal" : ""}">
         <div><span class="tag">${esc(a.categoria)}</span><small class="muted">${esc(a.norma)}</small></div>
@@ -2790,17 +2942,11 @@
         ${a.calc.nota ? `<p class="nota">${esc(a.calc.nota)}</p>` : ""}
         <div><button type="button" class="btn btn-primary btn-sm" data-aplicar="${a.id}">Aplicar em Novo Auto →</button></div>
       </article>`).join("");
-    const cardsCf = listCf.map((c) => `
-      <article class="leg-card cf">
-        <div><span class="tag cf-tag">${esc(cfCat)}</span><small class="muted">${esc(c.norma)}</small></div>
-        <h3>${esc(c.artigo)} — ${esc(c.titulo)}</h3>
-        <p>${esc(c.resumo)}</p>
-        ${Array.isArray(c.detalhes) && c.detalhes.length ? `<ul class="cf-bullets">${c.detalhes.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
-        ${c.nota ? `<p class="nota">${esc(c.nota)}</p>` : ""}
-        ${c.enquadramentoId ? `<div><button type="button" class="btn btn-primary btn-sm" data-aplicar="${esc(c.enquadramentoId)}">${esc(c.enquadramentoLabel || "Aplicar infração relacionada →")}</button></div>` : ""}
-      </article>`).join("");
+    const cardsLca = listLca.map((c) => renderRefCard(c, "lca", "lca-tag", lcaCat)).join("");
+    const cardsSnuc = listSnuc.map((c) => renderRefCard(c, "snuc", "snuc-tag", snucCat)).join("");
+    const cardsCf = listCf.map((c) => renderRefCard(c, "cf", "cf-tag", cfCat)).join("");
 
-    const body = cardsLeg + cardsCf;
+    const body = cardsLeg + cardsLca + cardsSnuc + cardsCf;
     $("#leg-lista").innerHTML = body ? (bannerHtml + body) : (bannerHtml + `<div class="vazio">Nenhum dispositivo encontrado.</div>`);
   }
   $("#leg-busca").addEventListener("input", renderLegislacao);
@@ -3715,6 +3861,7 @@
       ["Telefone", (a) => a.f.telefone], ["E-mail", (a) => a.f.email],
       ["Modo", (a) => a.f.modo], ["Enquadramento", (a) => artigoTexto(a)],
       ["Norma", (a) => normalizarEnquadramentos(a).map((e) => e.norma).filter(Boolean).join(" | ")],
+      ["Lei vinculada (Fundamento)", (a) => normalizarEnquadramentos(a).map((e) => e.vinculoLei || e.base).filter(Boolean).join(" | ")],
       ["Valor (R$)", (a) => Number(a.total || 0).toFixed(2).replace(".", ",")],
       ["Memória de cálculo", (a) => {
         const enqs = normalizarEnquadramentos(a);
@@ -3759,12 +3906,15 @@
         <table class="doc-enq-table">
           <thead><tr><th>#</th><th>Artigo / Norma / Fundamento</th><th>Conduta / Memória de cálculo</th><th class="r">Subtotal</th></tr></thead>
           <tbody>
-            ${enqs.map((e, idx) => `<tr>
+            ${enqs.map((e, idx) => {
+              const vinc = e.vinculoLei || e.base || "";
+              return `<tr>
               <td>${idx + 1}</td>
-              <td><b>${esc(e.artigo)}</b><span class="doc-enq-sub">${esc(e.norma || "")}</span>${e.base && e.base !== e.norma ? `<span class="doc-enq-sub">${esc(e.base)}</span>` : ""}</td>
+              <td><b>${esc(e.artigo)}</b><span class="doc-enq-sub">${esc(e.norma || "")}</span>${vinc && vinc !== e.norma ? `<span class="doc-enq-sub">Vínculo: ${esc(vinc)}</span>` : ""}</td>
               <td>${esc(e.resumo || e.titulo || "—")}${e.memoria ? `<span class="doc-enq-sub">Cálculo: ${esc(e.memoria)}</span>` : ""}</td>
               <td class="r"><b>${brl(e.total)}</b></td>
-            </tr>`).join("")}
+            </tr>`;
+            }).join("")}
           </tbody>
         </table>
         <div class="doc-text"><b>Descrição circunstanciada:</b> ${esc(f.descricao || "—")}</div>
@@ -3775,7 +3925,7 @@
           ${D("Modo de enquadramento", modoLabel, "s2")}
           ${manual ? D("Lei / Código municipal", prim?.norma || f.leiMunicipal, "s2") : D("Norma", prim?.norma || art?.norma, "s2")}
           ${manual ? D("Artigo / § / inciso", prim?.artigo || f.artigoManual, "s2") : D("Artigo", prim?.artigo || art?.artigo, "s2")}
-          ${manual ? D("Tipo infracional", prim?.titulo || f.tipoManual, "s2") : D("Fundamento", prim?.base || art?.base, "s2")}
+          ${manual ? D("Tipo infracional", prim?.titulo || f.tipoManual, "s2") : D("Lei vinculada / Fundamento", prim?.vinculoLei || prim?.base || art?.base, "s2")}
           ${!manual && (prim?.resumo || art?.resumo) ? D("Conduta tipificada", prim?.resumo || art.resumo, "s4") : ""}
           ${!manual && art ? D("Faixa legal da multa", window.descreverFaixa(art.calc), "s4") : ""}
         </div>

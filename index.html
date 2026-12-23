@@ -19,7 +19,7 @@
     .splash-brasao{width:128px;height:125px;object-fit:contain;opacity:1}
   </style>
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1">
-  <link rel="stylesheet" href="css/styles.css?v=29">
+  <link rel="stylesheet" href="css/styles.css?v=30">
 </head>
 <body class="gate-locked">
   <!-- ================= TELA DE INICIAÇÃO (SPLASH) ================= -->
@@ -557,6 +557,14 @@
                 <small id="calc-faixa" class="muted"></small>
               </div>
             </div>
+            <div id="calc-vinculo-box" class="vinculo-box" hidden>
+              <div class="vinculo-head">
+                <span class="vinculo-k">⚖ Vínculo Legal Automático (Decreto ↔ Lei)</span>
+              </div>
+              <div id="calc-vinculo-texto" class="vinculo-texto"></div>
+              <div id="calc-vinculo-alerta" class="vinculo-alerta" hidden></div>
+              <div id="calc-vinculo-btns" class="vinculo-btns"></div>
+            </div>
             <div class="grid" id="calc-inputs">
               <label class="col-4" data-calc="quantidade"><span id="calc-q-label">Quantidade</span>
                 <input name="quantidade" type="number" min="0" step="any" value="1" inputmode="decimal">
@@ -710,7 +718,7 @@
       <div class="page-head">
         <div>
           <h1>Legislação Embarcada</h1>
-          <p class="muted">Decreto nº 6.514/2008 · Código Florestal (Lei nº 12.651/2012) · Lei Estadual nº 5.405/1992 · IN SEMA nº 01/2024 · Lei Municipal nº 7.031/2022</p>
+          <p class="muted">Decreto nº 6.514/2008 · Lei nº 9.605/1998 (c/ Lei nº 15.587/2026) · SNUC (Lei nº 9.985/2000) · Código Florestal (Lei nº 12.651/2012) · Lei Estadual nº 5.405/1992 · IN SEMA nº 01/2024 · Lei Municipal nº 7.031/2022</p>
         </div>
       </div>
       <label class="search">
@@ -1098,6 +1106,18 @@
     </div>
   </dialog>
 
+  <!-- ================= MODAL LEI VINCULADA ================= -->
+  <dialog id="modal-lei-vinculo" class="modal modal-cf" aria-labelledby="modal-lei-title">
+    <div class="modal-head">
+      <div>
+        <h2 id="modal-lei-title">Lei Vinculada</h2>
+        <small id="modal-lei-sub" class="muted"></small>
+      </div>
+      <form method="dialog"><button class="btn btn-ghost btn-sm" aria-label="Fechar">✕</button></form>
+    </div>
+    <div id="modal-lei-body" class="cf-modal-body"></div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Raiz exclusiva para impressão -->
@@ -1105,12 +1125,12 @@
 
   <script src="js/biomas-ma.js?v=1"></script>
   <script src="js/municipios.js?v=3"></script>
-  <script src="js/legislation.js?v=8"></script>
+  <script src="js/legislation.js?v=9"></script>
   <script src="js/db.js"></script>
   <script type="module" src="js/cloud.js?v=19"></script>
   <script src="vendor/leaflet/leaflet.js?v=1"></script>
   <script src="js/areas-protegidas.js?v=1"></script>
   <script src="js/mapa-area.js?v=2"></script>
-  <script src="js/app.js?v=30"></script>
+  <script src="js/app.js?v=31"></script>
 </body>
 </html>

@@ -28,7 +28,7 @@
       norma: FED, artigo: "Art. 24, inciso I",
       titulo: "Caça/apanha de fauna silvestre (espécie não ameaçada)",
       resumo: "Matar, perseguir, caçar, apanhar, coletar, utilizar espécimes da fauna silvestre, nativos ou em rota migratória, sem a devida permissão, licença ou autorização da autoridade competente, ou em desacordo com a obtida — espécie não constante de listas oficiais de risco ou ameaça de extinção.",
-      base: LEI_FED + ", art. 29",
+      base: LEI_FED + ", art. 29 (red. Lei nº 15.587/2026)",
       calc: { tipo: "fixo_unidade", valor: 500, unidade: "indivíduo",
               nota: "Aplica-se em dobro quando praticada com finalidade de vantagem pecuniária (§1º)." },
       palavras: "caça caçar matar apanhar ave passarinho gaiola animal silvestre fauna captura"
@@ -38,7 +38,7 @@
       norma: FED, artigo: "Art. 24, inciso II",
       titulo: "Caça/apanha de fauna silvestre (espécie ameaçada / CITES)",
       resumo: "Matar, perseguir, caçar, apanhar, coletar ou utilizar espécime da fauna silvestre pertencente a espécie constante de listas oficiais de fauna brasileira ameaçada de extinção, inclusive da Convenção CITES.",
-      base: LEI_FED + ", art. 29",
+      base: LEI_FED + ", art. 29 (red. Lei nº 15.587/2026)",
       calc: { tipo: "fixo_unidade", valor: 5000, unidade: "indivíduo",
               nota: "Aplica-se em dobro quando praticada com finalidade de vantagem pecuniária (§1º)." },
       palavras: "caça ameaçada extinção cites peixe-boi arara papagaio onça fauna"
@@ -48,7 +48,7 @@
       norma: FED, artigo: "Art. 24, §2º",
       titulo: "Caça/apanha de fauna silvestre (por kg ou fração)",
       resumo: "Na impossibilidade de aplicação do critério de unidade por espécime para fixação da multa do art. 24 (ex.: carne de caça beneficiada ou fracionada), aplica-se o valor por quilograma ou fração.",
-      base: LEI_FED + ", art. 29",
+      base: LEI_FED + ", art. 29 (red. Lei nº 15.587/2026)",
       calc: { tipo: "fixo_unidade", valor: 500, unidade: "kg ou fração" },
       palavras: "carne caça paca tatu veado quilograma kg fração fauna"
     },
@@ -77,7 +77,7 @@
       norma: FED, artigo: "Art. 26",
       titulo: "Exportar peles e couros de anfíbios e répteis sem autorização",
       resumo: "Exportar peles e couros de anfíbios e répteis em bruto, sem autorização da autoridade competente.",
-      base: LEI_FED + ", art. 30",
+      base: LEI_FED + ", art. 30 (red. Lei nº 15.587/2026)",
       calc: { tipo: "base_acrescimo", base: 2000, acrescimo: 200, unidade: "unidade",
               nota: "Acréscimo de R$ 5.000,00 por unidade quando espécie ameaçada/CITES (ajuste o acréscimo)." },
       palavras: "pele couro anfíbio réptil jacaré cobra exportar fauna"
@@ -87,7 +87,7 @@
       norma: FED, artigo: "Art. 27",
       titulo: "Caça profissional",
       resumo: "Praticar caça profissional no País.",
-      base: LEI_FED + ", art. 29, §4º",
+      base: LEI_FED + ", art. 29, §4º (red. Lei nº 15.587/2026)",
       calc: { tipo: "base_acrescimo", base: 5000, acrescimo: 500, unidade: "indivíduo capturado",
               nota: "Acréscimo de R$ 10.000,00 por indivíduo quando espécie ameaçada/CITES (ajuste o acréscimo)." },
       palavras: "caça profissional comércio caçador fauna"
@@ -97,7 +97,7 @@
       norma: FED, artigo: "Art. 28",
       titulo: "Comercializar produtos ou instrumentos de caça/apanha",
       resumo: "Comercializar produtos, instrumentos e objetos que impliquem a caça, perseguição, destruição ou apanha de espécimes da fauna silvestre.",
-      base: LEI_FED + ", art. 29",
+      base: LEI_FED + ", art. 29-A (red. Lei nº 15.587/2026)",
       calc: { tipo: "base_acrescimo", base: 1000, acrescimo: 200, unidade: "unidade excedente" },
       palavras: "armadilha alçapão arapuca gaiola instrumento caça comércio venda fauna"
     },
@@ -1062,5 +1062,549 @@
       palavras: "area rural consolidada 2008 modulo fiscal recomposicao app nascente 15m art 61-a art 61-b"
     }
   ];
+
+  /* Referência embarcada — Lei de Crimes Ambientais (Lei nº 9.605/1998)
+   * atualizada pela Lei nº 15.587/2026 (DOU 16/12/2026, vigência imediata). */
+  const LCA_NORMA = "Lei Federal nº 9.605/1998 (c/ red. Lei nº 15.587/2026)";
+  window.LCA_CAT = "Lei 9.605/98 + 15.587/26";
+  window.LEI_CRIMES_AMBIENTAIS = [
+    {
+      id: "LCA-A29",
+      norma: LCA_NORMA,
+      artigo: "Art. 29 (red. Lei nº 15.587/2026)",
+      titulo: "Caça, perseguição ou captura de fauna silvestre",
+      resumo: "Matar, perseguir, caçar, apanhar ou utilizar espécimes da fauna silvestre, nativos ou em rota migratória, sem a devida permissão, licença ou autorização da autoridade competente, ou em desacordo com a obtida.",
+      detalhes: [
+        "Pena elevada pela Lei nº 15.587/2026: reclusão de 2 a 5 anos e multa (antes: detenção de 6 meses a 1 ano).",
+        "§1º, I e II: impedir procriação ou modificar/danificar/destruir ninho, abrigo ou criadouro natural.",
+        "Atenção: o inciso III do §1º (venda, guarda, cativeiro e transporte) migrou para o novo art. 29-A.",
+        "§2º (perdão judicial na guarda doméstica) foi REVOGADO pela Lei nº 15.587/2026.",
+        "§4º: aumento de pena na caça profissional, espécie rara/ameaçada, noite, abuso de licença, UC ou métodos cruéis."
+      ],
+      nota: "Vigência desde 16/12/2026 (só alcança fatos posteriores — irretroatividade penal). Deixa de ser crime de menor potencial ofensivo.",
+      destaque15587: true,
+      enquadramentoId: "D6514-A24-I",
+      enquadramentoLabel: "Autuar caça/apanha (Dec. 6.514, Art. 24, I) →",
+      palavras: "caca matar capturar perseguir ave silvestre 15587 2026 pena reclusao 2 a 5 anos perdao judicial art 29"
+    },
+    {
+      id: "LCA-A29A",
+      norma: LCA_NORMA,
+      artigo: "Art. 29-A (NOVO — Lei nº 15.587/2026)",
+      titulo: "Tráfico, guarda, cativeiro, venda ou transporte de fauna silvestre ou exótica",
+      resumo: "Novo crime autônomo criado pela Lei nº 15.587/2026: vender, expor à venda, anunciar, exportar, importar, adquirir, guardar, ter em cativeiro ou depósito, utilizar ou transportar ovos, larvas ou espécimes da fauna silvestre (nativa ou exótica), sem licença ou autorização.",
+      detalhes: [
+        "Pena base: reclusão de 2 a 5 anos e multa (inafiançável na delegacia — fiança apenas judicial, art. 322 CPP).",
+        "§2º — Forma qualificada (reclusão de 3 a 8 anos e multa): espécie rara, endêmica de bioma brasileiro ou ameaçada de extinção; animal oriundo de Unidade de Conservação; maus-tratos/morte; finalidade de lucro; ou transporte interestadual.",
+        "Crime permanente: a guarda/cativeiro sem licença renova o flagrante enquanto persistir (Súmula 711 do STF).",
+        "Revogou o art. 29, §1º, III, o §2º (perdão judicial) e o art. 31 da Lei nº 9.605/1998.",
+        "§3º: ressalva o manejo/controle lícito de fauna exótica invasora nociva (ex.: javali, conforme normas)."
+      ],
+      nota: "Veto presidencial ao §4º (práticas culturalmente referenciadas — Mensagem nº 973/2026).",
+      destaque15587: true,
+      enquadramentoId: "D6514-A24-P3",
+      enquadramentoLabel: "Autuar guarda/venda/transporte (Dec. 6.514, Art. 24, §3º) →",
+      palavras: "trafico 29-a 29a 15587 2026 guarda cativeiro papagaio passaro gaiola venda transporte exotica reclusao 3 a 8 anos art 31 revogado"
+    },
+    {
+      id: "LCA-A30",
+      norma: LCA_NORMA,
+      artigo: "Art. 30 (red. Lei nº 15.587/2026)",
+      titulo: "Exportar peles e couros de anfíbios e répteis em bruto",
+      resumo: "Exportar para o exterior peles e couros de anfíbios e répteis em bruto, sem a autorização da autoridade ambiental competente.",
+      detalhes: [
+        "Pena elevada pela Lei nº 15.587/2026: reclusão de 2 a 5 anos e multa (antes: 1 a 3 anos).",
+        "Aplicável inclusive em fiscalização rodoviária, portuária e aeroportuária no Maranhão."
+      ],
+      destaque15587: true,
+      enquadramentoId: "D6514-A26",
+      enquadramentoLabel: "Autuar exportação de peles/couros (Dec. 6.514, Art. 26) →",
+      palavras: "pele couro anfibio reptil jacare cobra exportacao 15587 2026 reclusao 2 a 5 anos art 30"
+    },
+    {
+      id: "LCA-A32",
+      norma: LCA_NORMA,
+      artigo: "Art. 32 (red. Leis nº 14.064/2020 e 15.587/2026)",
+      titulo: "Abuso, maus-tratos, ferir ou mutilar animais",
+      resumo: "Praticar ato de abuso, maus-tratos, ferir ou mutilar animais silvestres, domésticos ou domesticados, nativos ou exóticos.",
+      detalhes: [
+        "Caput (demais animais domésticos/exóticos): detenção de 3 meses a 1 ano e multa.",
+        "§1º-A (cães e gatos — Lei nº 14.064/2020): reclusão de 2 a 5 anos, multa e proibição da guarda.",
+        "§1º-D (NOVO — Lei nº 15.587/2026 — animais silvestres nativos ou em rota migratória): reclusão de 2 a 5 anos e multa.",
+        "§1º-E (NOVO — Lei nº 15.587/2026 — equídeos: cavalos, jumentos e mulas): reclusão de 2 a 5 anos, multa e proibição da guarda.",
+        "§2º: aumenta-se a pena de 1/6 a 1/3 se ocorre morte do animal.",
+        "Nota: o §4º (excludente expressa para práticas agropecuárias) foi vetado (Mensagem nº 973/2026)."
+      ],
+      destaque15587: true,
+      enquadramentoId: "D6514-A29",
+      enquadramentoLabel: "Autuar maus-tratos (Dec. 6.514, Art. 29) →",
+      palavras: "maus-tratos abuso ferir mutilar cao gato cavalo equideo silvestre 15587 2026 14064 art 32 1-d 1-e"
+    },
+    {
+      id: "LCA-A33",
+      norma: LCA_NORMA,
+      artigo: "Art. 33",
+      titulo: "Perecimento da fauna aquática por efluentes ou substâncias",
+      resumo: "Provocar, pela emissão de efluentes ou carreamento de materiais, o perecimento de espécimes da fauna aquática existentes em rios, lagos, açudes, lagoas, baías ou águas jurisdicionais brasileiras.",
+      detalhes: ["Pena: detenção de 1 a 3 anos, ou multa, ou ambas cumulativamente."],
+      enquadramentoId: "D6514-A34",
+      enquadramentoLabel: "Autuar dano à fauna aquática (Dec. 6.514, Art. 34) →",
+      palavras: "peixe mortandade efluente poluicao rio lagoa fauna aquatica art 33"
+    },
+    {
+      id: "LCA-A34-35",
+      norma: LCA_NORMA,
+      artigo: "Arts. 34 e 35",
+      titulo: "Pesca ilegal, defeso, petrechos proibidos ou explosivos",
+      resumo: "Pescar em período de defeso ou em lugares interditados (art. 34), bem como pescar mediante explosivos, substâncias tóxicas ou métodos proibidos (art. 35).",
+      detalhes: [
+        "Art. 34: detenção de 1 a 3 anos ou multa, ou ambas (inclui espécies proibidas, tamanhos inferiores ou transporte/comercialização).",
+        "Art. 35: reclusão de 1 a 5 anos (explosivos ou substâncias tóxicas)."
+      ],
+      enquadramentoId: "D6514-A35",
+      enquadramentoLabel: "Autuar pesca proibida/defeso (Dec. 6.514, Art. 35) →",
+      palavras: "pesca defeso rede tarrafa malha explosivo veneno toxico art 34 art 35"
+    },
+    {
+      id: "LCA-A38-38A",
+      norma: LCA_NORMA,
+      artigo: "Arts. 38 e 38-A",
+      titulo: "Destruir ou danificar floresta de preservação permanente / vegetação nativa",
+      resumo: "Destruir ou danificar floresta considerada de preservação permanente (APP), mesmo que em formação, ou utilizá-la com infringência das normas de proteção (art. 38), bem como vegetação primária ou secundária em estágio avançado/médio.",
+      detalhes: [
+        "Art. 38 (APP): detenção de 1 a 3 anos, ou multa, ou ambas (culposa: redução pela metade).",
+        "Correlação direta com o art. 4º do Código Florestal (Lei nº 12.651/2012)."
+      ],
+      enquadramentoId: "D6514-A43",
+      enquadramentoLabel: "Autuar dano em APP (Dec. 6.514, Art. 43) →",
+      palavras: "floresta app preservacao permanente danificar destruir vegetacao nativa art 38 38-a"
+    },
+    {
+      id: "LCA-A39",
+      norma: LCA_NORMA,
+      artigo: "Art. 39",
+      titulo: "Cortar árvores em floresta considerada de preservação permanente",
+      resumo: "Cortar árvores em floresta considerada de preservação permanente, sem permissão da autoridade competente.",
+      detalhes: ["Pena: detenção de 1 a 3 anos, ou multa, ou ambas cumulativamente."],
+      enquadramentoId: "D6514-A44-HA",
+      enquadramentoLabel: "Autuar corte de árvores em APP (Dec. 6.514, Art. 44) →",
+      palavras: "cortar arvore app preservacao permanente sem permissao art 39"
+    },
+    {
+      id: "LCA-A40",
+      norma: LCA_NORMA,
+      artigo: "Art. 40 (red. Lei nº 9.985/2000 — SNUC)",
+      titulo: "Causar dano direto ou indireto às Unidades de Conservação",
+      resumo: "Causar dano direto ou indireto às Unidades de Conservação e às áreas de que trata o art. 27 do Decreto nº 99.274/1990 (incluindo áreas circundantes/zona de amortecimento).",
+      detalhes: [
+        "Pena: reclusão de 1 a 5 anos (culposo: reduzido pela metade).",
+        "Vincula-se diretamente ao SNUC (Lei nº 9.985/2000) e aos arts. 84 a 93 do Decreto nº 6.514/2008.",
+        "No app, ao detectar sobreposição com UC (ex.: PE do Bacanga, PN dos Lençóis), o vínculo SNUC é adicionado automaticamente."
+      ],
+      enquadramentoId: "D6514-A90",
+      enquadramentoLabel: "Autuar infração em UC (Dec. 6.514, Art. 90) →",
+      palavras: "unidade conservacao uc snuc dano direto indireto zona amortecimento art 40"
+    },
+    {
+      id: "LCA-A41-42",
+      norma: LCA_NORMA,
+      artigo: "Arts. 41 e 42",
+      titulo: "Incêndio em mata/floresta e balões",
+      resumo: "Provocar incêndio em mata ou floresta (art. 41) e fabricar, vender, transportar ou soltar balões que possam provocar incêndios (art. 42).",
+      detalhes: [
+        "Art. 41: reclusão de 2 a 4 anos e multa (culposo: detenção de 6 meses a 1 ano e multa).",
+        "Art. 42: detenção de 1 a 3 anos, ou multa, ou ambas."
+      ],
+      enquadramentoId: "D6514-A58",
+      enquadramentoLabel: "Autuar uso de fogo sem licença (Dec. 6.514, Art. 58) →",
+      palavras: "fogo queimada incendio florestal mata balao art 41 art 42"
+    },
+    {
+      id: "LCA-A44-46",
+      norma: LCA_NORMA,
+      artigo: "Arts. 44, 45 e 46",
+      titulo: "Extração em APP, corte de madeira de lei e transporte sem licença (DOF)",
+      resumo: "Extrair minerais em florestas de domínio público ou APP (art. 44); cortar/transformar madeira de lei em carvão (art. 45); receber, adquirir, vender, transportar ou guardar madeira/lenha/carvão sem licença válida (art. 46).",
+      detalhes: [
+        "Art. 44 (extração mineral sem licença em APP/domínio público): detenção de 6 meses a 1 ano e multa.",
+        "Art. 45 (carvão de madeira de lei): reclusão de 1 a 2 anos e multa.",
+        "Art. 46 (madeira/carvão sem DOF/Sinaflor): detenção de 6 meses a 1 ano e multa."
+      ],
+      enquadramentoId: "D6514-A47",
+      enquadramentoLabel: "Autuar madeira/carvão sem DOF (Dec. 6.514, Art. 47) →",
+      palavras: "madeira carvao lenha dof sinaflor serraria mineral areia app art 44 art 45 art 46"
+    },
+    {
+      id: "LCA-A48-49",
+      norma: LCA_NORMA,
+      artigo: "Arts. 48 e 49",
+      titulo: "Impedir regeneração natural e destruir plantas de ornamentação",
+      resumo: "Impedir ou dificultar a regeneração natural de florestas e demais formas de vegetação (art. 48) ou destruir/danificar plantas de ornamentação em logradouros públicos ou propriedade privada alheia (art. 49).",
+      detalhes: [
+        "Art. 48: detenção de 6 meses a 1 ano e multa.",
+        "Art. 49: detenção de 3 meses a 1 ano, ou multa, ou ambas."
+      ],
+      enquadramentoId: "D6514-A48",
+      enquadramentoLabel: "Autuar impedimento de regeneração (Dec. 6.514, Art. 48) →",
+      palavras: "regeneracao natural pasto gado planta ornamentacao arborizacao art 48 art 49"
+    },
+    {
+      id: "LCA-A50-50A",
+      norma: LCA_NORMA,
+      artigo: "Arts. 50 e 50-A",
+      titulo: "Desmatamento de vegetação nativa e terras públicas",
+      resumo: "Destruir ou danificar florestas nativas ou plantadas, objeto de especial preservação, vegetação fixadora de dunas e protetora de mangues (art. 50), e desmatar/explorar floresta de domínio público ou terras devolutas sem autorização (art. 50-A).",
+      detalhes: [
+        "Art. 50: detenção de 3 meses a 1 ano e multa.",
+        "Art. 50-A (terras públicas/devolutas): reclusão de 2 a 4 anos e multa."
+      ],
+      enquadramentoId: "D6514-A50",
+      enquadramentoLabel: "Autuar desmatamento sem licença (Dec. 6.514, Art. 50) →",
+      palavras: "desmatamento vegetacao nativa duna mangue terras publicas devolutas art 50 50-a"
+    },
+    {
+      id: "LCA-A51",
+      norma: LCA_NORMA,
+      artigo: "Art. 51",
+      titulo: "Comercializar ou utilizar motosserra sem licença/registro",
+      resumo: "Comercializar motosserra ou utilizá-la em florestas e nas demais formas de vegetação, sem licença ou registro da autoridade competente (IBAMA).",
+      detalhes: ["Pena: detenção de 3 meses a 1 ano e multa."],
+      enquadramentoId: "D6514-A57",
+      enquadramentoLabel: "Autuar motosserra sem licença (Dec. 6.514, Art. 57) →",
+      palavras: "motosserra licenca registro ibama corte arvore art 51"
+    },
+    {
+      id: "LCA-A54-56",
+      norma: LCA_NORMA,
+      artigo: "Arts. 54, 55 e 56",
+      titulo: "Poluição, mineração/garimpo ilegal e substâncias perigosas",
+      resumo: "Causar poluição de qualquer natureza em níveis danosos à saúde humana ou que provoque mortandade (art. 54); executar pesquisa/lavra/extração mineral sem licença (art. 55); manipular/transportar/armazenar produto tóxico ou perigoso em desacordo (art. 56).",
+      detalhes: [
+        "Art. 54: reclusão de 1 a 4 anos e multa (qualificado: 1 a 5 anos).",
+        "Art. 55 (mineração/extração mineral ilegal): detenção de 6 meses a 1 ano e multa.",
+        "Art. 56 (produtos perigosos/agrotóxicos): reclusão de 1 a 4 anos e multa."
+      ],
+      enquadramentoId: "D6514-A61",
+      enquadramentoLabel: "Autuar poluição (Dec. 6.514, Art. 61) →",
+      palavras: "poluicao esgoto lixo residuo mineracao garimpo areia produto perigoso agrotoxico art 54 art 55 art 56"
+    },
+    {
+      id: "LCA-A60",
+      norma: LCA_NORMA,
+      artigo: "Art. 60",
+      titulo: "Construir ou operar atividade potencialmente poluidora sem licença",
+      resumo: "Construir, reformar, ampliar, instalar ou fazer funcionar estabelecimentos, obras ou serviços potencialmente poluidores, sem licença ou autorização dos órgãos ambientais competentes, ou contrariando normas legais.",
+      detalhes: ["Pena: detenção de 1 a 6 meses, ou multa, ou ambas cumulativamente."],
+      enquadramentoId: "D6514-A66",
+      enquadramentoLabel: "Autuar falta de licenciamento (Dec. 6.514, Art. 66) →",
+      palavras: "licenciamento licenca ambiental operacao obra empreendimento poluidor art 60"
+    },
+    {
+      id: "LCA-A68-69A",
+      norma: LCA_NORMA,
+      artigo: "Arts. 68, 69 e 69-A",
+      titulo: "Descumprir obrigação, obstar fiscalização ou apresentar laudo/estudo falso",
+      resumo: "Deixar de cumprir obrigação de relevante interesse ambiental (art. 68); obstar ou dificultar a ação fiscalizadora do Poder Público (art. 69); elaborar ou apresentar estudo, laudo ou relatório falso ou enganoso (art. 69-A).",
+      detalhes: [
+        "Art. 68: detenção de 1 a 3 anos e multa.",
+        "Art. 69 (obstar fiscalização): detenção de 1 a 3 anos e multa.",
+        "Art. 69-A (fraude em laudo/CAR/DOF): reclusão de 3 a 6 anos e multa."
+      ],
+      enquadramentoId: "D6514-A77",
+      enquadramentoLabel: "Autuar resistência/obstrução (Dec. 6.514, Art. 77) →",
+      palavras: "obstar dificultar fiscalizacao relatorio laudo falso fraude car dof art 68 art 69 69-a"
+    },
+    {
+      id: "LCA-A70-72",
+      norma: LCA_NORMA,
+      artigo: "Arts. 70, 71 e 72",
+      titulo: "Infração administrativa ambiental, competência e sanções",
+      resumo: "Base legal geral das autuações administrativas regulamentadas pelo Decreto nº 6.514/2008: define infração administrativa ambiental (art. 70), prazos (art. 71) e rol de sanções como advertência, multa, apreensão e embargo (art. 72).",
+      detalhes: [
+        "As polícias militares estaduais integram o esforço fiscalizatório em cooperação com órgãos do SISNAMA.",
+        "No rito estadual do Maranhão, prevalece o prazo de defesa de 10 dias úteis conforme IN SEMA nº 01/2024 e Lei Estadual nº 5.405/1992 (no rito federal puro: 20 dias, art. 71, I)."
+      ],
+      enquadramentoId: "D6514-A79",
+      enquadramentoLabel: "Autuar descumprimento de embargo (Dec. 6.514, Art. 79) →",
+      palavras: "infracao administrativa sancoes advertencia multa apreensao embargo rito prazo defesa 10 dias 20 dias art 70 art 71 art 72"
+    }
+  ];
+
+  /* Referência embarcada — SNUC (Lei Federal nº 9.985/2000). */
+  const SNUC_NORMA = "Lei Federal nº 9.985/2000 (SNUC)";
+  window.SNUC_CAT = "SNUC (Lei 9.985/00)";
+  window.LEI_SNUC = [
+    {
+      id: "SNUC-A2",
+      norma: SNUC_NORMA,
+      artigo: "Art. 2º",
+      titulo: "Definições legais de Unidades de Conservação",
+      resumo: "Estabelece os conceitos fundamentais do Sistema Nacional de Unidades de Conservação (SNUC) aplicáveis na fiscalização em campo.",
+      detalhes: [
+        "Unidade de Conservação (inc. I): espaço territorial com características naturais relevantes, legalmente instituído pelo Poder Público.",
+        "Proteção Integral (inc. VI): manutenção dos ecossistemas livres de alterações humanas, admitido apenas uso indireto.",
+        "Uso Sustentável (inc. XI): compatibilização da conservação com o uso sustentável de parcela dos recursos naturais.",
+        "Plano de Manejo (inc. XVII): documento técnico que define o zoneamento e as normas de uso e ocupação da UC.",
+        "Zona de Amortecimento (inc. XVIII): entorno da UC onde atividades humanas estão sujeitas a normas e restrições específicas.",
+        "Corredores Ecológicos (inc. XIX): porções de ecossistemas que ligam UCs permitindo fluxo gênico e dispersão."
+      ],
+      palavras: "snuc definicoes uc protecao integral uso sustentavel plano manejo zona amortecimento corredor ecologico art 2"
+    },
+    {
+      id: "SNUC-A7",
+      norma: SNUC_NORMA,
+      artigo: "Art. 7º",
+      titulo: "Grupos de Unidades de Conservação",
+      resumo: "Divide as Unidades de Conservação integrantes do SNUC em dois grupos com regimes jurídicos distintos.",
+      detalhes: [
+        "Grupo I — Proteção Integral: restrição máxima; proíbe consumo, coleta, dano ou destruição dos recursos naturais.",
+        "Grupo II — Uso Sustentável: permite uso controlado nos termos da lei e do Plano de Manejo."
+      ],
+      palavras: "snuc grupos protecao integral uso sustentavel art 7"
+    },
+    {
+      id: "SNUC-A8-13",
+      norma: SNUC_NORMA,
+      artigo: "Arts. 8º a 13",
+      titulo: "Categorias de Proteção Integral",
+      resumo: "Define as 5 categorias de proteção integral e seus limites de visitação, pesquisa e posse.",
+      detalhes: [
+        "Estação Ecológica (ESEC, art. 9º) e Reserva Biológica (REBIO, art. 10 — ex.: REBIO do Gurupi): posse pública, visitação proibida salvo fins educacionais/pesquisa autorizada.",
+        "Parque Nacional / Estadual / Municipal (arts. 11 — ex.: PE do Bacanga, PE Sítio do Rangedor, PN dos Lençóis Maranhenses, PN da Chapada das Mesas): admite pesquisa, educação e turismo ecológico conforme Plano de Manejo.",
+        "Monumento Natural (MONA, art. 12) e Refúgio de Vida Silvestre (REVIS, art. 13): admitem áreas particulares desde que compatíveis com os objetivos."
+      ],
+      enquadramentoId: "D6514-A90",
+      enquadramentoLabel: "Autuar conduta em desacordo com UC (Dec. 6.514, Art. 90) →",
+      palavras: "esec rebio parque nacional estadual bacanga rangedor lencois chapada mesas gurupi mona revis protecao integral"
+    },
+    {
+      id: "SNUC-A14-21",
+      norma: SNUC_NORMA,
+      artigo: "Arts. 14 a 21",
+      titulo: "Categorias de Uso Sustentável",
+      resumo: "Define as 7 categorias de uso sustentável, nas quais a atividade humana controlada convive com a conservação ambiental.",
+      detalhes: [
+        "APA (art. 15 — ex.: APA do Itapiracó, APA do Maracanã, APA Upaon-Açu/Miritiba/Alto Preguiças) e ARIE (art. 16).",
+        "Floresta Nacional/Estadual (FLONA, art. 17) e Reserva Extrativista (RESEX, art. 18 — ex.: RESEX de Cururupu).",
+        "Reserva de Fauna (art. 19), Reserva de Desenvolvimento Sustentável (RDS, art. 20) e RPPN (art. 21)."
+      ],
+      enquadramentoId: "D6514-A90",
+      enquadramentoLabel: "Autuar conduta em desacordo com UC (Dec. 6.514, Art. 90) →",
+      palavras: "apa itapiraco maracana arie flona resex cururupu rds rppn uso sustentavel"
+    },
+    {
+      id: "SNUC-A25",
+      norma: SNUC_NORMA,
+      artigo: "Art. 25",
+      titulo: "Zona de Amortecimento e Corredores Ecológicos",
+      resumo: "Determina que as Unidades de Conservação (exceto APA e RPPN) devem possuir uma Zona de Amortecimento e, quando conveniente, Corredores Ecológicos.",
+      detalhes: [
+        "As normas do entorno filtram impactos negativos e são definidas no ato de criação ou no Plano de Manejo.",
+        "Infrações na Zona de Amortecimento podem sofrer majoração de multa em dobro (Dec. nº 6.514/2008, art. 93)."
+      ],
+      enquadramentoId: "D6514-A89",
+      enquadramentoLabel: "Autuar irregularidade em ZA/APA (Dec. 6.514, Art. 89) →",
+      palavras: "zona de amortecimento za entorno corredor ecologico art 25 art 93"
+    },
+    {
+      id: "SNUC-A27-28",
+      norma: SNUC_NORMA,
+      artigo: "Arts. 27 e 28",
+      titulo: "Plano de Manejo e proibição de alterações proibidas",
+      resumo: "Exige que toda UC disponha de Plano de Manejo (art. 27) e proíbe alterações, atividades ou modalidades de utilização em desacordo com seus objetivos e regulamento (art. 28).",
+      detalhes: ["Descumprir o zoneamento ou regulamento da UC sujeita o infrator ao art. 90 do Decreto nº 6.514/2008."],
+      enquadramentoId: "D6514-A90",
+      enquadramentoLabel: "Autuar desacordo com plano de manejo (Dec. 6.514, Art. 90) →",
+      palavras: "plano de manejo zoneamento regulamento proibicao art 27 art 28"
+    },
+    {
+      id: "SNUC-A31",
+      norma: SNUC_NORMA,
+      artigo: "Art. 31",
+      titulo: "Proibição de espécies exóticas/alóctones em UC",
+      resumo: "Proíbe a introdução, nas Unidades de Conservação, de espécies não autóctones (exceto em APAs, FLONAs, RESEXs e RDSs nos limites legais).",
+      detalhes: ["Sujeito à multa de R$ 2.000,00 a R$ 100.000,00 (Dec. nº 6.514/2008, art. 84)."],
+      enquadramentoId: "D6514-A84",
+      enquadramentoLabel: "Autuar introdução de alóctones (Dec. 6.514, Art. 84) →",
+      palavras: "especie exotica aloctone nao autoctone invasora uc art 31"
+    },
+    {
+      id: "SNUC-A32",
+      norma: SNUC_NORMA,
+      artigo: "Art. 32",
+      titulo: "Autorização para pesquisa científica e visitação",
+      resumo: "A pesquisa científica nas Unidades de Conservação depende de prévia aprovação e autorização do órgão responsável pela administração da unidade (ex.: SISBIO / SEMA-MA).",
+      detalhes: ["A coleta de material biológico sem autorização enseja o art. 86 do Decreto nº 6.514/2008."],
+      enquadramentoId: "D6514-A86",
+      enquadramentoLabel: "Autuar pesquisa sem autorização em UC (Dec. 6.514, Art. 86) →",
+      palavras: "pesquisa cientifica coleta sisbio autorizacao visitacao uc art 32"
+    },
+    {
+      id: "SNUC-A36",
+      norma: SNUC_NORMA,
+      artigo: "Art. 36",
+      titulo: "Compensação ambiental de significativo impacto",
+      resumo: "Obriga o empreendedor responsável por obra ou atividade de significativo impacto ambiental (sujeito a EIA/RIMA) a apoiar a implantação e manutenção de UC do Grupo de Proteção Integral.",
+      detalhes: ["O descumprimento da compensação ambiental configura infração prevista no art. 83 do Decreto nº 6.514/2008."],
+      enquadramentoId: "D6514-A83",
+      enquadramentoLabel: "Autuar falta de compensação ambiental (Dec. 6.514, Art. 83) →",
+      palavras: "compensacao ambiental eia rima impacto significativo uc art 36"
+    },
+    {
+      id: "SNUC-A40-93",
+      norma: "Lei nº 9.985/2000 c/c Lei nº 9.605/1998, art. 40 e Dec. nº 6.514/2008, art. 93",
+      artigo: "Art. 40 (LCA) c/c Art. 93 (Dec. 6.514)",
+      titulo: "Crime de dano a UC e agravante de multa em dobro",
+      resumo: "Estabelece o crime ambiental de dano direto ou indireto a UC (reclusão de 1 a 5 anos — art. 40 da Lei nº 9.605/98, com redação do SNUC) e a majoração administrativa em dobro quando a infração ocorre em UC ou zona de amortecimento (art. 93 do Dec. nº 6.514/08).",
+      detalhes: [
+        "No Decreto nº 6.514/2008, art. 93: aplica-se em dobro a multa quando a infração ocorrer em UC ou sua zona de amortecimento (salvo quando o tipo infracional já for específico de UC).",
+        "No âmbito penal, o art. 40 da Lei nº 9.605/1998 prevê reclusão de 1 a 5 anos (também agravando o tráfico no art. 29-A, §2º, da Lei nº 15.587/2026)."
+      ],
+      enquadramentoId: "D6514-A91",
+      enquadramentoLabel: "Autuar dano direto/indireto a UC (Dec. 6.514, Art. 91) →",
+      palavras: "dano uc multa em dobro agravante art 93 art 40 snuc zona amortecimento"
+    }
+  ];
+
+  /* Índice e motor de vínculo automático Decreto nº 6.514/2008 ↔ Leis */
+  window.getRefLeiById = function (id) {
+    if (!id) return null;
+    return (window.LEI_CRIMES_AMBIENTAIS || []).find((x) => x.id === id)
+      || (window.LEI_SNUC || []).find((x) => x.id === id)
+      || (window.CODIGO_FLORESTAL || []).find((x) => x.id === id)
+      || null;
+  };
+
+  const VINCULOS_MAP = {
+    // Fauna
+    "D6514-A24-I": { refs: ["LCA-A29"], destaque15587: true, alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 29 — red. Lei nº 15.587/2026): reclusão de 2 a 5 anos e multa." },
+    "D6514-A24-II": { refs: ["LCA-A29"], destaque15587: true, alertaPenal: "Crime agravado (Lei nº 9.605/98, art. 29, §4º — red. Lei nº 15.587/2026): espécie ameaçada, reclusão de 2 a 5 anos (+ aumento) e multa." },
+    "D6514-A24-P2": { refs: ["LCA-A29"], destaque15587: true, alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 29 — red. Lei nº 15.587/2026): reclusão de 2 a 5 anos e multa." },
+    "D6514-A24-P3": { refs: ["LCA-A29A", "LCA-A29"], destaque15587: true, alertaPenal: "NOVO CRIME — Art. 29-A (Lei nº 15.587/2026): guarda/cativeiro/venda/transporte tem reclusão de 2 a 5 anos (3 a 8 anos se qualificado: ameaçada, UC, lucro, maus-tratos ou interestadual). Fim do perdão judicial e inafiançável na delegacia." },
+    "D6514-A25": { refs: ["LCA-A29A"], destaque15587: true, alertaPenal: "Lei nº 15.587/2026 revogou o art. 31 da Lei nº 9.605/98 e absorveu a introdução/comércio irregular no art. 29-A (reclusão de 2 a 5 anos)." },
+    "D6514-A26": { refs: ["LCA-A30"], destaque15587: true, alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 30 — red. Lei nº 15.587/2026): reclusão de 2 a 5 anos e multa." },
+    "D6514-A27": { refs: ["LCA-A29"], destaque15587: true, alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 29, §4º — red. Lei nº 15.587/2026): caça profissional com reclusão de 2 a 5 anos (+ aumento) e multa." },
+    "D6514-A28": { refs: ["LCA-A29A", "LCA-A29"], destaque15587: true, alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 29-A — Lei nº 15.587/2026): reclusão de 2 a 5 anos e multa." },
+    "D6514-A29": { refs: ["LCA-A32"], destaque15587: true, alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 32 — red. Lei nº 15.587/2026): reclusão de 2 a 5 anos p/ cães/gatos (§1º-A), silvestres nativos (§1º-D) e equídeos (§1º-E). Morte aumenta 1/6 a 1/3 (§2º)." },
+    "D6514-A30": { refs: ["LCA-A70-72"] },
+    "D6514-A31": { refs: ["LCA-A70-72"] },
+    "D6514-A32": { refs: ["LCA-A70-72"] },
+    "D6514-A33": { refs: ["LCA-A70-72"] },
+    "D6514-A34": { refs: ["LCA-A33"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 33): detenção de 1 a 3 anos e/ou multa." },
+    // Pesca
+    "D6514-A35": { refs: ["LCA-A34-35"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 34): detenção de 1 a 3 anos e/ou multa." },
+    "D6514-A36": { refs: ["LCA-A34-35"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 35): reclusão de 1 a 5 anos (explosivos/tóxicos)." },
+    "D6514-A37": { refs: ["LCA-A34-35"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 34): detenção de 1 a 3 anos e/ou multa." },
+    "D6514-A38": { refs: ["LCA-A29A"], destaque15587: true, alertaPenal: "Atenção (Lei nº 15.587/2026): revogou o art. 31 da Lei nº 9.605/98; introdução/guarda/transporte de fauna exótica sem licença enquadra-se no art. 29-A (reclusão de 2 a 5 anos)." },
+    "D6514-A39": { refs: ["LCA-A34-35"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 34): detenção de 1 a 3 anos e/ou multa." },
+    "D6514-A41": { refs: ["LCA-A70-72"] },
+    // Flora
+    "D6514-A43": { refs: ["LCA-A38-38A", "CF-A4", "CF-A7-8"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 38): detenção de 1 a 3 anos e/ou multa. Verifique a faixa legal no Código Florestal, art. 4º." },
+    "D6514-A44-HA": { refs: ["LCA-A39", "CF-A4"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 39): detenção de 1 a 3 anos e/ou multa." },
+    "D6514-A44-UN": { refs: ["LCA-A39", "CF-A4"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 39): detenção de 1 a 3 anos e/ou multa." },
+    "D6514-A45": { refs: ["LCA-A44-46", "CF-A4"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 44): detenção de 6 meses a 1 ano e multa." },
+    "D6514-A46": { refs: ["LCA-A44-46"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 45): reclusão de 1 a 2 anos e multa." },
+    "D6514-A47": { refs: ["LCA-A44-46", "CF-A35-37"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 46): detenção de 6 meses a 1 ano e multa." },
+    "D6514-A48": { refs: ["LCA-A48-49", "CF-A61A"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 48): detenção de 6 meses a 1 ano e multa." },
+    "D6514-A49": { refs: ["LCA-A38-38A", "CF-A12"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 38-A): detenção de 1 a 3 anos e/ou multa." },
+    "D6514-A50": { refs: ["LCA-A50-50A", "CF-A26", "CF-A12"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 50): detenção de 3 meses a 1 ano e multa. Confira RL (80% / 35% / 20%) pelo Meridiano 44° W." },
+    "D6514-A51": { refs: ["LCA-A38-38A", "CF-A12", "CF-A15-17"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 38): detenção de 1 a 3 anos e/ou multa." },
+    "D6514-A51A": { refs: ["LCA-A50-50A", "CF-A26"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 50-A): reclusão de 2 a 4 anos e multa (terras públicas)." },
+    "D6514-A52": { refs: ["LCA-A50-50A", "CF-A26"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 50-A): reclusão de 2 a 4 anos e multa (terras públicas)." },
+    "D6514-A53": { refs: ["LCA-A50-50A", "CF-A26"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 50): detenção de 3 meses a 1 ano e multa." },
+    "D6514-A54": { refs: ["LCA-A70-72", "CF-A26"] },
+    "D6514-A54A": { refs: ["LCA-A40", "SNUC-A40-93"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 40 — SNUC): reclusão de 1 a 5 anos." },
+    "D6514-A55": { refs: ["CF-A29-30", "CF-A12"] },
+    "D6514-A56": { refs: ["LCA-A48-49"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 49): detenção de 3 meses a 1 ano e/ou multa." },
+    "D6514-A57": { refs: ["LCA-A51", "CF-A35-37"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 51): detenção de 3 meses a 1 ano e multa." },
+    "D6514-A58": { refs: ["LCA-A41-42", "CF-A38"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 41): reclusão de 2 a 4 anos e multa (culposo: 6m a 1a)." },
+    "D6514-A58A": { refs: ["LCA-A41-42", "CF-A38"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 41): reclusão de 2 a 4 anos e multa." },
+    "D6514-A58B": { refs: ["LCA-A41-42", "CF-A38"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 41): reclusão de 2 a 4 anos e multa." },
+    "D6514-A58C": { refs: ["CF-A38", "LCA-A41-42"] },
+    "D6514-A59": { refs: ["LCA-A41-42"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 42): detenção de 1 a 3 anos e/ou multa." },
+    // Poluição e Licenciamento
+    "D6514-A61": { refs: ["LCA-A54-56"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 54): reclusão de 1 a 4 anos e multa (qualificado: 1 a 5 anos)." },
+    "D6514-A62": { refs: ["LCA-A54-56"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 54, §2º): reclusão de 1 a 5 anos." },
+    "D6514-A63": { refs: ["LCA-A54-56"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 55): detenção de 6 meses a 1 ano e multa (mineração ilegal)." },
+    "D6514-A64": { refs: ["LCA-A54-56"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 56): reclusão de 1 a 4 anos e multa." },
+    "D6514-A65": { refs: ["LCA-A70-72"] },
+    "D6514-A66": { refs: ["LCA-A60"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 60): detenção de 1 a 6 meses e/ou multa." },
+    "D6514-A67": { refs: ["LCA-A54-56"] },
+    "D6514-A68": { refs: ["LCA-A70-72"] },
+    "D6514-A69": { refs: ["LCA-A70-72"] },
+    "D6514-A70": { refs: ["LCA-A70-72"] },
+    "D6514-A71": { refs: ["LCA-A70-72"] },
+    "D6514-A71A": { refs: ["LCA-A70-72"] },
+    // Ordenamento Urbano
+    "D6514-A72": { refs: ["LCA-A70-72"] },
+    "D6514-A73": { refs: ["LCA-A70-72"] },
+    "D6514-A74": { refs: ["LCA-A70-72"] },
+    "D6514-A75": { refs: ["LCA-A70-72"] },
+    // Administração
+    "D6514-A76": { refs: ["LCA-A70-72"] },
+    "D6514-A77": { refs: ["LCA-A68-69A"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 69): detenção de 1 a 3 anos e multa (obstar fiscalização)." },
+    "D6514-A78": { refs: ["LCA-A68-69A"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 69): detenção de 1 a 3 anos e multa." },
+    "D6514-A79": { refs: ["LCA-A70-72", "CF-A51"], alertaPenal: "Atenção: descumprimento de embargo é infração administrativa gravíssima (c/c art. 51 do Código Florestal e art. 70 da Lei nº 9.605/98)." },
+    "D6514-A80": { refs: ["LCA-A68-69A"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 68): detenção de 1 a 3 anos e multa." },
+    "D6514-A81": { refs: ["LCA-A68-69A"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 68): detenção de 1 a 3 anos e multa." },
+    "D6514-A82": { refs: ["LCA-A68-69A"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 69-A): reclusão de 3 a 6 anos e multa (estudo/laudo/CAR/DOF falso)." },
+    "D6514-A83": { refs: ["SNUC-A36", "LCA-A70-72"] },
+    "D6514-A83A": { refs: ["LCA-A70-72"] },
+    "D6514-A83B": { refs: ["LCA-A70-72"] },
+    // Unidades de Conservação
+    "D6514-A84": { refs: ["SNUC-A31", "SNUC-A40-93", "LCA-A40"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 40 — SNUC): reclusão de 1 a 5 anos." },
+    "D6514-A85": { refs: ["SNUC-A2", "LCA-A40"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 40 — SNUC): reclusão de 1 a 5 anos." },
+    "D6514-A86": { refs: ["SNUC-A32", "LCA-A40"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 40 — SNUC): reclusão de 1 a 5 anos." },
+    "D6514-A87": { refs: ["SNUC-A27-28", "LCA-A40"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 40 — SNUC): reclusão de 1 a 5 anos." },
+    "D6514-A88": { refs: ["SNUC-A27-28", "LCA-A40"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 40 — SNUC): reclusão de 1 a 5 anos." },
+    "D6514-A89": { refs: ["SNUC-A25", "SNUC-A40-93", "LCA-A40"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 40 — SNUC): reclusão de 1 a 5 anos." },
+    "D6514-A90": { refs: ["SNUC-A27-28", "SNUC-A40-93", "LCA-A40"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 40 — SNUC): reclusão de 1 a 5 anos." },
+    "D6514-A91": { refs: ["SNUC-A40-93", "LCA-A40"], alertaPenal: "Crime ambiental (Lei nº 9.605/98, art. 40 — SNUC): reclusão de 1 a 5 anos." },
+    "D6514-A92": { refs: ["SNUC-A40-93", "LCA-A40"] }
+  };
+
+  window.obterVinculoLegal = function (artOuId, contexto = {}) {
+    const art = typeof artOuId === "string"
+      ? (window.LEGISLACAO || []).find((a) => a.id === artOuId)
+      : artOuId;
+    if (!art) return null;
+
+    const entry = VINCULOS_MAP[art.id] || null;
+    const refIds = entry ? [...entry.refs] : [];
+    const emUc = Boolean(contexto?.emUc) && art.esfera === "federal";
+    const jaTemSnuc = refIds.some((id) => id.startsWith("SNUC-"));
+    let alertaUc = "";
+
+    if (emUc) {
+      if (!jaTemSnuc) refIds.push("SNUC-A40-93");
+      const nomes = Array.isArray(contexto.ucNomes) && contexto.ucNomes.length
+        ? contexto.ucNomes.join("; ")
+        : "Unidade de Conservação detectada no mapa";
+      alertaUc = `Sobreposição com UC (${nomes}): vínculo automático ao SNUC (Lei nº 9.985/2000) c/c art. 93 do Dec. nº 6.514/2008 (possível multa em dobro quando a UC não for elementar do tipo).`;
+    }
+
+    const refs = refIds.map((id) => window.getRefLeiById(id)).filter(Boolean);
+    const leisPartes = [];
+    if (art.base) leisPartes.push(art.base);
+    if (emUc && !jaTemSnuc) {
+      leisPartes.push("Lei Federal nº 9.985/2000 (SNUC) c/c Dec. nº 6.514/2008, art. 93");
+    }
+    const leisTexto = leisPartes.join(" · ");
+    const decCurto = art.esfera === "federal"
+      ? `Decreto Federal nº 6.514/2008, ${art.artigo}`
+      : `${art.norma}, ${art.artigo}`;
+    const combinado = leisTexto ? `${decCurto} c/c ${leisTexto}` : decCurto;
+
+    return {
+      refs,
+      leisTexto,
+      combinado,
+      alertaPenal: entry?.alertaPenal || "",
+      destaque15587: Boolean(entry?.destaque15587),
+      alertaUc,
+      emUc
+    };
+  };
 })();
+
 
