@@ -18,7 +18,7 @@
     .splash-inner{display:flex;flex-direction:column;align-items:center;text-align:center}
     .splash-brasao{width:128px;height:125px;object-fit:contain;opacity:1}
   </style>
-  <link rel="stylesheet" href="css/styles.css?v=21">
+  <link rel="stylesheet" href="css/styles.css?v=22">
 </head>
 <body class="gate-locked">
   <!-- ================= TELA DE INICIAÇÃO (SPLASH) ================= -->
@@ -310,22 +310,23 @@
             <label><input type="radio" name="tipoPessoa" value="PF" checked> Pessoa Física (CPF)</label>
             <label><input type="radio" name="tipoPessoa" value="PJ"> Pessoa Jurídica (CNPJ)</label>
           </div>
+          <p class="muted req-legend"><span class="req-mark" aria-hidden="true">*</span> Campos obrigatórios para avançar.</p>
           <div class="grid">
-            <label class="col-8"><span data-pf>Nome completo</span><span data-pj hidden>Razão social</span>
+            <label class="col-8"><span data-pf>Nome completo</span><span data-pj hidden>Razão social</span><span class="req-mark" aria-hidden="true">*</span>
               <input name="nome" required autocomplete="off">
             </label>
-            <label class="col-4"><span data-pf>CPF</span><span data-pj hidden>CNPJ</span>
+            <label class="col-4"><span data-pf>CPF</span><span data-pj hidden>CNPJ</span><span class="req-mark" aria-hidden="true">*</span>
               <input name="documento" required inputmode="numeric" class="mono">
               <small class="field-msg" id="doc-msg"></small>
             </label>
-            <label class="col-4"><span data-pf>RG / Órgão emissor</span><span data-pj hidden>Inscrição Estadual</span>
-              <input name="rgIe">
+            <label class="col-4"><span data-pf>RG / Órgão emissor</span><span data-pj hidden>Inscrição Estadual</span><span class="req-mark" aria-hidden="true">*</span>
+              <input name="rgIe" required>
             </label>
-            <label class="col-4">Telefone
-              <input name="telefone" type="tel" inputmode="tel" placeholder="(98) 9 0000-0000">
+            <label class="col-4">Telefone<span class="req-mark" aria-hidden="true">*</span>
+              <input name="telefone" type="tel" required inputmode="tel" placeholder="(98) 9 0000-0000">
             </label>
-            <label class="col-4">E-mail
-              <input name="email" type="email" inputmode="email">
+            <label class="col-4">E-mail<span class="req-mark" aria-hidden="true">*</span>
+              <input name="email" type="email" required inputmode="email">
             </label>
             <label class="col-3">CEP
               <input name="cep" inputmode="numeric" placeholder="65000-000">
@@ -946,6 +947,6 @@
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
   <script type="module" src="js/cloud.js?v=19"></script>
-  <script src="js/app.js?v=23"></script>
+  <script src="js/app.js?v=24"></script>
 </body>
 </html>

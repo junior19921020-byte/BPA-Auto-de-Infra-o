@@ -1821,9 +1821,15 @@
       marcar("latitude", f.latitude && (!isFinite(lat) || lat < -90 || lat > 90), "Latitude inválida.", erros);
       marcar("longitude", f.longitude && (!isFinite(lon) || lon < -180 || lon > 180), "Longitude inválida.", erros);
     } else if (n === 2) {
-      marcar("nome", !f.nome.trim(), f.tipoPessoa === "PJ" ? "Informe a razão social." : "Informe o nome do autuado.", erros);
+      marcar("nome", !f.nome.trim(), f.tipoPessoa === "PJ" ? "Informe a razão social." : "Informe o nome completo do autuado.", erros);
       marcar("documento", !validarDocumento(false), f.tipoPessoa === "PJ" ? "Informe um CNPJ válido." : "Informe um CPF válido.", erros);
-      marcar("email", f.email && !F("email").checkValidity(), "E-mail inválido.", erros);
+      marcar("rgIe", !f.rgIe.trim(), f.tipoPessoa === "PJ" ? "Informe a Inscrição Estadual." : "Informe o RG / órgão emissor do autuado.", erros);
+      marcar("telefone", digits(f.telefone).length < 10, "Informe um número de telefone válido (com DDD).", erros);
+      const emailVal = f.email.trim();
+      marcar("email", !emailVal, "Informe o e-mail do autuado.", erros);
+      if (emailVal) {
+        marcar("email", !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailVal), "Informe um e-mail válido.", erros);
+      }
     } else if (n === 3) {
       confirmarEnquadramentoPendenteSeVazio();
       const enqs = wiz.auto?.enquadramentos || [];

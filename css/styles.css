@@ -1300,6 +1300,10 @@ body.guia-off [data-guia] { display: none !important; }
   .talao-progress { width: 84px; }
 }
 
+/* ---------------- Campos Obrigatórios (*) ---------------- */
+.req-mark { color: var(--vermelho); font-weight: 800; margin-left: 2px; }
+.req-legend { margin: -.25rem 0 .65rem; font-size: .78rem; }
+
 
 
 
