@@ -18,7 +18,7 @@
     .splash-inner{display:flex;flex-direction:column;align-items:center;text-align:center}
     .splash-brasao{width:128px;height:125px;object-fit:contain;opacity:1}
   </style>
-  <link rel="stylesheet" href="css/styles.css?v=23">
+  <link rel="stylesheet" href="css/styles.css?v=24">
 </head>
 <body class="gate-locked">
   <!-- ================= TELA DE INICIAÇÃO (SPLASH) ================= -->
@@ -238,7 +238,7 @@
         <!-- ---------- ETAPA 1 ---------- -->
         <fieldset class="step card" data-step="1">
           <legend>Etapa 1 — Documento e Local</legend>
-          <div class="guia-banner" data-guia><b>Dica — Etapa 1:</b> Toque em <b>📍 Capturar GPS</b> para preencher município e endereço sozinho. Sem sinal, selecione o município na lista. O número do auto é gerado automaticamente.</div>
+          <div class="guia-banner" data-guia><b>Dica — Etapa 1:</b> Toque em <b>📍 Capturar GPS</b> ou digite as coordenadas em <b>Graus, Minutos e Segundos (GMS)</b> e toque em <b>🔍 Buscar no mapa</b> para localizar município, endereço e bioma automaticamente. Sem sinal, o bioma e a conversão GMS ↔ decimal continuam funcionando.</div>
           <div class="grid">
             <label class="col-6">Tipo de documento
               <select name="tipoDocumento" required>
@@ -267,6 +267,7 @@
                 <option>Caatinga</option>
                 <option>Zona Costeira e Marinha (Manguezal/Restinga)</option>
               </select>
+              <small id="bioma-auto-info" class="bioma-hint" hidden></small>
             </label>
             <label class="col-6">Município
               <input name="municipio" list="dl-municipios" required placeholder="Digite e selecione o município">
@@ -276,23 +277,83 @@
               <span class="label-like">Região detectada</span>
               <div id="regiao-badge" class="regiao regiao-none">Informe o município</div>
             </div>
-            <label class="col-4">Latitude (decimal)
-              <input name="latitude" inputmode="decimal" placeholder="-2.529722">
-            </label>
-            <label class="col-4">Longitude (decimal)
-              <input name="longitude" inputmode="decimal" placeholder="-44.302778">
-            </label>
-            <div class="col-4 gps-box">
-              <div class="gps-actions">
-                <button type="button" class="btn btn-amber" id="btn-gps">📍 Capturar GPS</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-geo-lookup" title="Identificar município e endereço pelas coordenadas informadas">🔍 Identificar local</button>
+            <div class="col-12 gps-panel">
+              <div class="gps-panel-head">
+                <span class="gps-panel-title">Coordenadas GPS (Graus, Minutos e Segundos)</span>
+                <div class="gps-actions">
+                  <button type="button" class="btn btn-amber btn-sm" id="btn-gps">📍 Capturar GPS</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-geo-lookup" title="Buscar no mapa e identificar município, endereço e bioma pelas coordenadas">🔍 Buscar no mapa</button>
+                  <a id="gps-map-link" class="btn btn-ghost btn-sm gps-map-link" href="#" target="_blank" rel="noopener noreferrer" hidden>🗺 Abrir Google Maps</a>
+                </div>
+              </div>
+              <div class="gps-dms-grid">
+                <div class="gps-dms-group" id="dms-lat-group">
+                  <span class="label-like">Latitude (GMS)</span>
+                  <div class="dms-row">
+                    <div class="dms-unit">
+                      <input type="text" id="lat-graus" data-dms="lat" inputmode="numeric" maxlength="2" placeholder="02" aria-label="Latitude graus">
+                      <span class="dms-sym" aria-hidden="true">°</span>
+                    </div>
+                    <div class="dms-unit">
+                      <input type="text" id="lat-minutos" data-dms="lat" inputmode="numeric" maxlength="2" placeholder="31" aria-label="Latitude minutos">
+                      <span class="dms-sym" aria-hidden="true">'</span>
+                    </div>
+                    <div class="dms-unit">
+                      <input type="text" id="lat-segundos" data-dms="lat" inputmode="decimal" maxlength="6" placeholder="47.00" aria-label="Latitude segundos">
+                      <span class="dms-sym" aria-hidden="true">"</span>
+                    </div>
+                    <select id="lat-hemi" data-dms="lat" class="dms-hemi" aria-label="Latitude hemisfério">
+                      <option value="S" selected>S</option>
+                      <option value="N">N</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="gps-dms-group" id="dms-lng-group">
+                  <span class="label-like">Longitude (GMS)</span>
+                  <div class="dms-row">
+                    <div class="dms-unit">
+                      <input type="text" id="lng-graus" data-dms="lng" inputmode="numeric" maxlength="3" placeholder="44" aria-label="Longitude graus">
+                      <span class="dms-sym" aria-hidden="true">°</span>
+                    </div>
+                    <div class="dms-unit">
+                      <input type="text" id="lng-minutos" data-dms="lng" inputmode="numeric" maxlength="2" placeholder="18" aria-label="Longitude minutos">
+                      <span class="dms-sym" aria-hidden="true">'</span>
+                    </div>
+                    <div class="dms-unit">
+                      <input type="text" id="lng-segundos" data-dms="lng" inputmode="decimal" maxlength="6" placeholder="10.00" aria-label="Longitude segundos">
+                      <span class="dms-sym" aria-hidden="true">"</span>
+                    </div>
+                    <select id="lng-hemi" data-dms="lng" class="dms-hemi" aria-label="Longitude hemisfério">
+                      <option value="W" selected>W</option>
+                      <option value="E">E</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div class="gps-dec-row">
+                <label>Latitude (decimal)
+                  <input name="latitude" inputmode="decimal" placeholder="-2.529722" class="mono">
+                </label>
+                <label>Longitude (decimal)
+                  <input name="longitude" inputmode="decimal" placeholder="-44.302778" class="mono">
+                </label>
               </div>
               <div class="gps-meta">
                 <small id="gps-info" class="muted"></small>
-                <a id="gps-map-link" class="gps-map-link" href="#" target="_blank" rel="noopener noreferrer" hidden>🗺 Ver no mapa</a>
+              </div>
+              <div id="gps-alert" class="gps-alert" role="alert" hidden></div>
+              <div id="gps-map-preview" class="gps-map-preview" hidden>
+                <div class="gps-map-head">
+                  <span id="gps-map-caption" class="gps-map-caption mono"></span>
+                  <div class="gps-map-tools">
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-map-road" aria-pressed="true">🗺 Mapa</button>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-map-sat" aria-pressed="false">🛰 Satélite</button>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-map-close" aria-label="Fechar mapa">✕</button>
+                  </div>
+                </div>
+                <iframe id="gps-map-frame" class="gps-map-frame" title="Mapa da localização GPS" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
               </div>
             </div>
-            <div id="gps-alert" class="col-12 gps-alert" role="alert" hidden></div>
             <label class="col-8">Endereço / Ponto de referência
               <input name="referencia" placeholder="Ex.: Estrada da Raposa, km 4, próximo ao igarapé">
             </label>
@@ -896,7 +957,7 @@
     </div>
     <div class="guia-modal-body">
       <ol class="guia-steps">
-        <li><b>1. Local e GPS:</b> toque em <b>📍 Capturar GPS</b> para preencher latitude, longitude, município e endereço automaticamente. Sem internet, escolha o município na lista.</li>
+        <li><b>1. Local e GPS (GMS):</b> toque em <b>📍 Capturar GPS</b> ou digite as coordenadas em <b>Graus, Minutos e Segundos (GMS)</b> e toque em <b>🔍 Buscar no mapa</b> para localizar município, endereço, mapa e bioma automaticamente. Sem internet, a conversão GMS ↔ decimal e o bioma continuam funcionando.</li>
         <li><b>2. Dados do Autuado:</b> informe CPF (Pessoa Física) ou CNPJ (Pessoa Jurídica). O app valida os dígitos na hora.</li>
         <li><b>3. Enquadramento múltiplo e cálculo:</b> use os atalhos de <b>Ocorrências Comuns</b> ou busque pelo termo do fato (madeira, caça, fogo, som…). Ajuste quantidade/valor e clique em <b>+ Adicionar artigo ao Auto</b> — você pode incluir quantos artigos forem necessários. Use <b>✨ Gerar rascunho da descrição</b> para montar o texto base e complemente com os detalhes do local.</li>
         <li><b>4. Termos, Fotos e Assinaturas:</b> marque Apreensão ou Embargo apenas se aplicável, anexe até 4 fotos e colha as assinaturas. Se houver recusa, marque a caixa correspondente e registre 2 testemunhas.</li>
@@ -943,10 +1004,10 @@
   <!-- Raiz exclusiva para impressão -->
   <div id="print-root" aria-hidden="true"></div>
 
-  <script src="js/municipios.js"></script>
+  <script src="js/municipios.js?v=2"></script>
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
   <script type="module" src="js/cloud.js?v=19"></script>
-  <script src="js/app.js?v=24"></script>
+  <script src="js/app.js?v=26"></script>
 </body>
 </html>

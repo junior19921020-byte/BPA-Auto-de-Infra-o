@@ -31,11 +31,28 @@
     return isNaN(d) ? v : d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
   }
   function toDMS(dec, isLat) {
-    const n = Number(dec);
-    if (!isFinite(n) || dec === "" || dec == null) return "";
+    const raw = String(dec ?? "").trim().replace(",", ".");
+    const n = Number(raw);
+    if (!raw || !isFinite(n)) return "";
     const hemi = isLat ? (n < 0 ? "S" : "N") : (n < 0 ? "W" : "E");
-    const a = Math.abs(n), g = Math.floor(a), mf = (a - g) * 60, m = Math.floor(mf), s = ((mf - m) * 60).toFixed(1);
+    const totalTenths = Math.round(Math.abs(n) * 36000);
+    const g = Math.floor(totalTenths / 36000);
+    const rem = totalTenths % 36000;
+    const m = Math.floor(rem / 600);
+    const s = ((rem % 600) / 10).toFixed(1);
     return `${g}°${String(m).padStart(2, "0")}'${String(s).padStart(4, "0")}" ${hemi}`;
+  }
+  function decimalToDmsParts(dec, isLat) {
+    const raw = String(dec ?? "").trim().replace(",", ".");
+    const n = Number(raw);
+    if (!raw || !isFinite(n)) return null;
+    const hemi = isLat ? (n < 0 ? "S" : "N") : (n < 0 ? "W" : "E");
+    const totalCentis = Math.round(Math.abs(n) * 360000);
+    const g = Math.floor(totalCentis / 360000);
+    const rem = totalCentis % 360000;
+    const m = Math.floor(rem / 6000);
+    const s = ((rem % 6000) / 100).toFixed(2);
+    return { graus: String(g), minutos: String(m).padStart(2, "0"), segundos: s, hemi };
   }
   /** Soma dias úteis (seg–sex), desconsiderando feriados. */
   function addDiasUteis(date, n) {
@@ -770,7 +787,19 @@
     toggleTermos();
     sigs.agente.set(auto.sig?.agente || null);
     sigs.autuado.set(auto.sig?.autuado || null);
-    $("#gps-info").textContent = auto.f.gpsPrecisao ? `Precisão ±${auto.f.gpsPrecisao} m` : "";
+    biomaManual = false;
+    const biomaInfo = $("#bioma-auto-info");
+    if (biomaInfo) { biomaInfo.hidden = true; biomaInfo.textContent = ""; biomaInfo.classList.remove("manual"); }
+    const mapPrev = $("#gps-map-preview"), mapFrame = $("#gps-map-frame");
+    if (mapPrev) mapPrev.hidden = true;
+    if (mapFrame && mapFrame.getAttribute("src")) mapFrame.src = "about:blank";
+    syncDmsFromDecimal();
+    const initLat = parseCoord(auto.f.latitude), initLng = parseCoord(auto.f.longitude);
+    const hasCoords = isFinite(initLat) && isFinite(initLng) && initLat >= -90 && initLat <= 90 && initLng >= -180 && initLng <= 180;
+    const infoParts = [];
+    if (auto.f.gpsPrecisao) infoParts.push(`Precisão ±${auto.f.gpsPrecisao} m`);
+    if (hasCoords) infoParts.push(`${toDMS(initLat, true)} ${toDMS(initLng, false)}`);
+    $("#gps-info").textContent = infoParts.join(" · ");
     mostrarAlertaGps("");
     atualizarLinkMapa();
 
@@ -837,10 +866,205 @@
     return r;
   }
 
+  let syncingCoords = false;
+  let mapLayer = "osm";
+  let biomaManual = false;
+
   function parseCoord(v) {
     const s = String(v ?? "").trim().replace(",", ".");
     if (!s) return NaN;
     return Number(s);
+  }
+
+  function isValidLatLng(lat, lng) {
+    return isFinite(lat) && isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+  }
+
+  function getDmsEls(prefix) {
+    return {
+      graus: $(`#${prefix}-graus`),
+      minutos: $(`#${prefix}-minutos`),
+      segundos: $(`#${prefix}-segundos`),
+      hemi: $(`#${prefix}-hemi`)
+    };
+  }
+
+  function clearDmsInvalid(prefix) {
+    const els = getDmsEls(prefix);
+    [els.graus, els.minutos, els.segundos].forEach((el) => el?.classList.remove("invalid"));
+  }
+
+  function readDmsAxis(prefix) {
+    const isLat = prefix === "lat";
+    const maxDeg = isLat ? 90 : 180;
+    const els = getDmsEls(prefix);
+    if (!els.graus || !els.minutos || !els.segundos || !els.hemi) {
+      return { empty: true, valid: false, value: NaN, badFields: [] };
+    }
+    const gRaw = els.graus.value.trim();
+    const mRaw = els.minutos.value.trim();
+    const sRaw = els.segundos.value.trim().replace(",", ".");
+    if (!gRaw && !mRaw && !sRaw) {
+      return { empty: true, valid: false, value: NaN, badFields: [] };
+    }
+    const badFields = [];
+    let g = Number(gRaw.replace(",", "."));
+    let m = mRaw ? Number(mRaw.replace(",", ".")) : 0;
+    let s = sRaw ? Number(sRaw) : 0;
+    let hemi = els.hemi.value;
+
+    if (isFinite(g) && g < 0) {
+      g = Math.abs(g);
+      hemi = isLat ? "S" : "W";
+      els.hemi.value = hemi;
+    }
+
+    if (!gRaw || !isFinite(g) || !Number.isInteger(g) || g < 0 || g > maxDeg) {
+      badFields.push(els.graus);
+    }
+    if (!isFinite(m) || !Number.isInteger(m) || m < 0 || m > 59) {
+      badFields.push(els.minutos);
+    }
+    if (!isFinite(s) || s < 0 || s >= 60) {
+      badFields.push(els.segundos);
+    }
+    if (!badFields.length && g === maxDeg && (m > 0 || s > 0)) {
+      badFields.push(m > 0 ? els.minutos : els.segundos);
+    }
+
+    if (badFields.length) {
+      return { empty: false, valid: false, value: NaN, badFields };
+    }
+    const sign = (hemi === "S" || hemi === "W") ? -1 : 1;
+    const dec = (g + m / 60 + s / 3600) * sign;
+    return { empty: false, valid: true, value: dec, badFields: [] };
+  }
+
+  function syncDmsFromDecimal() {
+    if (syncingCoords) return;
+    syncingCoords = true;
+    try {
+      [["lat", "latitude", true, "S"], ["lng", "longitude", false, "W"]].forEach(([prefix, fieldName, isLat, defHemi]) => {
+        const els = getDmsEls(prefix);
+        if (!els.graus) return;
+        clearDmsInvalid(prefix);
+        const val = parseCoord(F(fieldName)?.value);
+        const max = isLat ? 90 : 180;
+        if (!isFinite(val) || Math.abs(val) > max) {
+          if (!String(F(fieldName)?.value || "").trim()) {
+            els.graus.value = "";
+            els.minutos.value = "";
+            els.segundos.value = "";
+            els.hemi.value = defHemi;
+          }
+          return;
+        }
+        const parts = decimalToDmsParts(val, isLat);
+        if (!parts) return;
+        els.graus.value = parts.graus;
+        els.minutos.value = parts.minutos;
+        els.segundos.value = parts.segundos;
+        els.hemi.value = parts.hemi;
+      });
+    } finally {
+      syncingCoords = false;
+    }
+  }
+
+  function syncDecimalFromDms(prefix) {
+    if (syncingCoords) return;
+    const fieldName = prefix === "lat" ? "latitude" : "longitude";
+    const axis = readDmsAxis(prefix);
+    clearDmsInvalid(prefix);
+    syncingCoords = true;
+    try {
+      if (axis.empty) {
+        F(fieldName).value = "";
+        F(fieldName).classList.remove("invalid");
+      } else if (!axis.valid) {
+        axis.badFields.forEach((el) => el?.classList.add("invalid"));
+        F(fieldName).value = "";
+      } else {
+        F(fieldName).value = axis.value.toFixed(6);
+        F(fieldName).classList.remove("invalid");
+      }
+    } finally {
+      syncingCoords = false;
+    }
+    const lat = parseCoord(F("latitude").value);
+    const lng = parseCoord(F("longitude").value);
+    if (isValidLatLng(lat, lng)) {
+      $("#gps-info").textContent = `${toDMS(lat, true)} · ${toDMS(lng, false)}`;
+      biomaManual = false;
+      aplicarBiomaAutomatico(lat, lng, F("municipio").value, { force: true, dirty: true });
+    } else if (axis.empty) {
+      $("#gps-info").textContent = "";
+    }
+    atualizarLinkMapa();
+  }
+
+  function aplicarBiomaAutomatico(lat, lng, municipio, { force = false, dirty = false } = {}) {
+    if (typeof window.detectarBioma !== "function") return null;
+    if (biomaManual && !force) return null;
+    const res = window.detectarBioma(lat, lng, municipio);
+    if (!res?.bioma) return null;
+    const sel = F("bioma");
+    if (sel && Array.from(sel.options).some((o) => o.value === res.bioma || o.text === res.bioma)) {
+      sel.value = res.bioma;
+    }
+    const info = $("#bioma-auto-info");
+    if (info) {
+      info.textContent = `✨ Identificado automaticamente — ${res.detalhe}`;
+      info.classList.remove("manual");
+      info.hidden = false;
+    }
+    if (dirty) wiz.dirty = true;
+    return res;
+  }
+
+  function setMapLayerUI(layer) {
+    mapLayer = layer === "h" ? "h" : "osm";
+    const sat = $("#btn-map-sat"), road = $("#btn-map-road");
+    if (sat) sat.setAttribute("aria-pressed", String(mapLayer === "h"));
+    if (road) road.setAttribute("aria-pressed", String(mapLayer === "osm"));
+  }
+
+  function atualizarPreviewMapa(lat, lng, { show = false, reload = false } = {}) {
+    const link = $("#gps-map-link");
+    const preview = $("#gps-map-preview");
+    const frame = $("#gps-map-frame");
+    const caption = $("#gps-map-caption");
+    if (!isValidLatLng(lat, lng)) {
+      if (link) link.hidden = true;
+      if (preview) preview.hidden = true;
+      return;
+    }
+    if (link) {
+      link.href = `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+      link.hidden = false;
+    }
+    if (caption) {
+      caption.textContent = `${toDMS(lat, true)} · ${toDMS(lng, false)} (${lat.toFixed(6)}, ${lng.toFixed(6)})`;
+    }
+    if (show || reload) {
+      if (!isOnline()) {
+        if (preview) preview.hidden = true;
+        return;
+      }
+      if (frame) {
+        if (mapLayer === "h") {
+          frame.src = `https://maps.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}&t=h&z=15&ie=UTF8&iwloc=&output=embed`;
+        } else {
+          const dLat = 0.006, dLng = 0.009;
+          const minLat = Math.max(-90, lat - dLat).toFixed(6);
+          const maxLat = Math.min(90, lat + dLat).toFixed(6);
+          const minLng = Math.max(-180, lng - dLng).toFixed(6);
+          const maxLng = Math.min(180, lng + dLng).toFixed(6);
+          frame.src = `https://www.openstreetmap.org/export/embed.html?bbox=${minLng}%2C${minLat}%2C${maxLng}%2C${maxLat}&layer=mapnik&marker=${lat.toFixed(6)}%2C${lng.toFixed(6)}`;
+        }
+      }
+      if (preview) preview.hidden = false;
+    }
   }
 
   function mostrarAlertaGps(msg, isErr = false) {
@@ -859,14 +1083,21 @@
 
   function atualizarLinkMapa() {
     const link = $("#gps-map-link");
-    if (!link) return;
     const lat = parseCoord(F("latitude").value);
     const lng = parseCoord(F("longitude").value);
-    if (isFinite(lat) && isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-      link.href = `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
-      link.hidden = false;
+    if (isValidLatLng(lat, lng)) {
+      if (link) {
+        link.href = `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+        link.hidden = false;
+      }
+      const caption = $("#gps-map-caption");
+      if (caption && !$("#gps-map-preview")?.hidden) {
+        caption.textContent = `${toDMS(lat, true)} · ${toDMS(lng, false)} (${lat.toFixed(6)}, ${lng.toFixed(6)})`;
+      }
     } else {
-      link.hidden = true;
+      if (link) link.hidden = true;
+      const preview = $("#gps-map-preview");
+      if (preview) preview.hidden = true;
     }
   }
 
@@ -936,7 +1167,7 @@
   async function identificarLocalPorCoordenadas(lat, lng) {
     mostrarAlertaGps("");
     if (!isOnline()) {
-      mostrarAlertaGps("Coordenadas capturadas em modo offline. Selecione o município manualmente (a identificação automática de endereço requer internet).");
+      mostrarAlertaGps("Coordenadas convertidas em modo offline (bioma identificado localmente). Selecione o município manualmente — a busca no mapa e o endereço automático requerem internet.");
       return;
     }
 
@@ -981,9 +1212,40 @@
       }
     } catch {
       if (info) info.textContent = baseInfo;
-      mostrarAlertaGps("Sem resposta do serviço de endereço. As coordenadas foram mantidas — selecione o município manualmente.", true);
+      mostrarAlertaGps("Sem resposta do serviço de endereço. As coordenadas e o bioma foram mantidos — selecione o município manualmente.", true);
     }
   }
+
+  $$("[data-dms]", form).forEach((el) => {
+    const handler = () => {
+      wiz.dirty = true;
+      limparErrosEtapa();
+      syncDecimalFromDms(el.dataset.dms);
+    };
+    el.addEventListener("input", handler);
+    el.addEventListener("change", handler);
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        $("#btn-geo-lookup")?.click();
+      }
+    });
+  });
+
+  $("#btn-map-sat")?.addEventListener("click", () => {
+    setMapLayerUI("h");
+    const lat = parseCoord(F("latitude").value), lng = parseCoord(F("longitude").value);
+    if (isValidLatLng(lat, lng)) atualizarPreviewMapa(lat, lng, { reload: true });
+  });
+  $("#btn-map-road")?.addEventListener("click", () => {
+    setMapLayerUI("osm");
+    const lat = parseCoord(F("latitude").value), lng = parseCoord(F("longitude").value);
+    if (isValidLatLng(lat, lng)) atualizarPreviewMapa(lat, lng, { reload: true });
+  });
+  $("#btn-map-close")?.addEventListener("click", () => {
+    const preview = $("#gps-map-preview");
+    if (preview) preview.hidden = true;
+  });
 
   $("#btn-gps").addEventListener("click", async () => {
     const info = $("#gps-info");
@@ -998,9 +1260,12 @@
       F("longitude").value = longitude.toFixed(6);
       F("latitude").classList.remove("invalid");
       F("longitude").classList.remove("invalid");
+      syncDmsFromDecimal();
       wiz.auto.f.gpsPrecisao = Math.round(accuracy);
-      info.textContent = `Precisão ±${Math.round(accuracy)} m · ${toDMS(latitude, true)} ${toDMS(longitude, false)}`;
-      atualizarLinkMapa();
+      info.textContent = `Precisão ±${Math.round(accuracy)} m · ${toDMS(latitude, true)} · ${toDMS(longitude, false)}`;
+      biomaManual = false;
+      aplicarBiomaAutomatico(latitude, longitude, "", { force: true, dirty: true });
+      atualizarPreviewMapa(latitude, longitude, { show: true });
       wiz.dirty = true;
       await identificarLocalPorCoordenadas(latitude, longitude);
     } catch (err) {
@@ -1016,18 +1281,34 @@
   });
 
   $("#btn-geo-lookup")?.addEventListener("click", async () => {
+    const latDms = readDmsAxis("lat");
+    const lngDms = readDmsAxis("lng");
+    clearDmsInvalid("lat");
+    clearDmsInvalid("lng");
+    if ((!latDms.empty && !latDms.valid) || (!lngDms.empty && !lngDms.valid)) {
+      latDms.badFields.forEach((el) => el?.classList.add("invalid"));
+      lngDms.badFields.forEach((el) => el?.classList.add("invalid"));
+      mostrarAlertaGps("Informe Graus, Minutos (0–59) e Segundos (0–59,99) válidos antes de buscar no mapa.", true);
+      return;
+    }
+    if (latDms.valid) F("latitude").value = latDms.value.toFixed(6);
+    if (lngDms.valid) F("longitude").value = lngDms.value.toFixed(6);
+
     const lat = parseCoord(F("latitude").value);
     const lng = parseCoord(F("longitude").value);
-    if (!isFinite(lat) || !isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-      mostrarAlertaGps("Informe latitude (-90 a 90) e longitude (-180 a 180) válidas antes de identificar o local.", true);
+    if (!isValidLatLng(lat, lng)) {
+      mostrarAlertaGps("Informe latitude (0° a 90° S/N) e longitude (0° a 180° W/E) válidas antes de buscar no mapa.", true);
       return;
     }
     F("latitude").value = lat.toFixed(6);
     F("longitude").value = lng.toFixed(6);
     F("latitude").classList.remove("invalid");
     F("longitude").classList.remove("invalid");
-    $("#gps-info").textContent = `${toDMS(lat, true)} ${toDMS(lng, false)}`;
-    atualizarLinkMapa();
+    syncDmsFromDecimal();
+    $("#gps-info").textContent = `${toDMS(lat, true)} · ${toDMS(lng, false)} (${lat.toFixed(6)}, ${lng.toFixed(6)})`;
+    biomaManual = false;
+    aplicarBiomaAutomatico(lat, lng, F("municipio").value, { force: true, dirty: true });
+    atualizarPreviewMapa(lat, lng, { show: true });
     const btn = $("#btn-geo-lookup");
     btn.disabled = true;
     try {
@@ -1787,7 +2068,16 @@
     else if (n === "documento") validarDocumento(true);
     else if (n === "telefone") e.target.value = maskTel(e.target.value);
     else if (n === "cep") e.target.value = maskCEP(e.target.value);
-    else if (n === "latitude" || n === "longitude") atualizarLinkMapa();
+    else if (n === "latitude" || n === "longitude") {
+      syncDmsFromDecimal();
+      atualizarLinkMapa();
+      const lat = parseCoord(F("latitude").value), lng = parseCoord(F("longitude").value);
+      if (isValidLatLng(lat, lng)) {
+        $("#gps-info").textContent = `${toDMS(lat, true)} · ${toDMS(lng, false)}`;
+        biomaManual = false;
+        aplicarBiomaAutomatico(lat, lng, F("municipio").value, { force: true, dirty: true });
+      }
+    }
     else if (["quantidade", "valorBase", "acrescimo", "valorManual", "leiMunicipal"].includes(n)) recalcular();
   });
   form.addEventListener("change", (e) => {
@@ -1796,13 +2086,34 @@
     if (n === "tipoPessoa") { atualizarPessoa(); validarDocumento(true); }
     else if (n === "modo") atualizarModo(true);
     else if (["apreensaoAtivo", "embargoAtivo", "recusa"].includes(n)) toggleTermos();
-    else if (n === "latitude" || n === "longitude") {
+    else if (n === "bioma") {
+      biomaManual = true;
+      const biomaInfo = $("#bioma-auto-info");
+      if (biomaInfo) {
+        biomaInfo.textContent = "Selecionado manualmente pelo agente";
+        biomaInfo.classList.add("manual");
+        biomaInfo.hidden = false;
+      }
+    } else if (n === "latitude" || n === "longitude") {
       const c = parseCoord(e.target.value);
       if (isFinite(c)) e.target.value = c.toFixed(6);
+      syncDmsFromDecimal();
       atualizarLinkMapa();
+      const lat = parseCoord(F("latitude").value), lng = parseCoord(F("longitude").value);
+      if (isValidLatLng(lat, lng)) {
+        $("#gps-info").textContent = `${toDMS(lat, true)} · ${toDMS(lng, false)}`;
+        biomaManual = false;
+        aplicarBiomaAutomatico(lat, lng, F("municipio").value, { force: true, dirty: true });
+      }
     } else if (n === "municipio") {
       const r = atualizarRegiao();
-      if (r.valido) e.target.value = r.nome; // normaliza grafia
+      if (r.valido) {
+        e.target.value = r.nome; // normaliza grafia
+        const lat = parseCoord(F("latitude").value), lng = parseCoord(F("longitude").value);
+        if (!biomaManual && !isValidLatLng(lat, lng)) {
+          aplicarBiomaAutomatico(NaN, NaN, r.nome, { dirty: true });
+        }
+      }
     }
   });
   form.addEventListener("submit", (e) => e.preventDefault());
@@ -1817,6 +2128,15 @@
     if (n === 1) {
       marcar("dataHora", !f.dataHora, "Informe a data/hora da lavratura.", erros);
       marcar("municipio", !detectaRegiao(f.municipio).valido, "Selecione um município válido do Maranhão.", erros);
+      const latDms = readDmsAxis("lat"), lngDms = readDmsAxis("lng");
+      if (!latDms.empty && !latDms.valid) {
+        latDms.badFields.forEach((el) => el?.classList.add("invalid"));
+        erros.push("Latitude em GMS inválida (graus 0–90, minutos 0–59, segundos 0–59,99).");
+      }
+      if (!lngDms.empty && !lngDms.valid) {
+        lngDms.badFields.forEach((el) => el?.classList.add("invalid"));
+        erros.push("Longitude em GMS inválida (graus 0–180, minutos 0–59, segundos 0–59,99).");
+      }
       const lat = parseCoord(f.latitude), lon = parseCoord(f.longitude);
       marcar("latitude", f.latitude && (!isFinite(lat) || lat < -90 || lat > 90), "Latitude inválida.", erros);
       marcar("longitude", f.longitude && (!isFinite(lon) || lon < -180 || lon > 180), "Longitude inválida.", erros);

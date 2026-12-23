@@ -550,10 +550,102 @@ body.gate-locked .nav-bottom { display: none !important; }
 }
 
 /* ---------------- GPS e Identificação de Local ---------------- */
+.gps-panel {
+  background: #f8faf9;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  padding: .8rem;
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+}
+.gps-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+}
+.gps-panel-title {
+  font-size: .86rem;
+  font-weight: 700;
+  color: var(--verde-900);
+}
 .gps-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
-.gps-meta { display: flex; flex-wrap: wrap; gap: .35rem .7rem; align-items: center; margin-top: .25rem; }
-.gps-map-link { font-size: .8rem; font-weight: 600; color: var(--verde-800); text-decoration: none; }
-.gps-map-link:hover { text-decoration: underline; }
+.gps-dms-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: .65rem;
+}
+@media (min-width: 720px) {
+  .gps-dms-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.gps-dms-group {
+  display: grid;
+  gap: .3rem;
+  min-width: 0;
+}
+.dms-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) 62px;
+  gap: .35rem;
+  align-items: stretch;
+}
+.dms-unit {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.dms-unit input {
+  min-width: 0;
+  width: 100%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  padding-right: 1.25rem;
+  background: #fff;
+}
+.dms-unit input.invalid {
+  border-color: var(--vermelho);
+  background: #fef2f2;
+}
+.dms-sym {
+  position: absolute;
+  right: .45rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: .9rem;
+  pointer-events: none;
+}
+.dms-hemi {
+  min-width: 0;
+  width: 100%;
+  text-align: center;
+  font-weight: 700;
+  padding: .45rem .25rem;
+  background: #fff;
+}
+.gps-dec-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+  padding-top: .5rem;
+  border-top: 1px dashed var(--borda);
+}
+.gps-dec-row label {
+  font-size: .76rem;
+  color: var(--muted);
+  min-width: 0;
+}
+.gps-dec-row input {
+  background: #fff;
+  font-size: .86rem;
+}
+.gps-meta { display: flex; flex-wrap: wrap; gap: .35rem .7rem; align-items: center; }
+.gps-map-link { text-decoration: none; }
+.gps-map-link[hidden] { display: none !important; }
 .gps-alert {
   padding: .6rem .75rem;
   border-radius: 9px;
@@ -564,6 +656,68 @@ body.gate-locked .nav-bottom { display: none !important; }
   font-weight: 600;
 }
 .gps-alert.err { background: #fef2f2; border-color: #f87171; color: #7f1d1d; }
+.gps-map-preview {
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+}
+.gps-map-preview[hidden] { display: none !important; }
+.gps-map-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4rem;
+  padding: .45rem .65rem;
+  background: #f0f5f2;
+  border-bottom: 1px solid var(--borda);
+  font-size: .8rem;
+}
+.gps-map-caption {
+  color: var(--verde-900);
+  font-weight: 600;
+  word-break: break-word;
+}
+.gps-map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  align-items: center;
+}
+.btn-xs {
+  padding: .22rem .5rem;
+  font-size: .75rem;
+  min-height: 28px;
+}
+.gps-map-tools [aria-pressed="true"] {
+  border-color: var(--verde-800);
+  background: var(--verde-100);
+  color: var(--verde-900);
+  font-weight: 700;
+}
+.gps-map-frame {
+  width: 100%;
+  height: 240px;
+  border: 0;
+  display: block;
+  background: #e5ebe7;
+}
+@media (min-width: 720px) {
+  .gps-map-frame { height: 290px; }
+}
+.bioma-hint {
+  display: inline-block;
+  margin-top: .2rem;
+  font-size: .74rem;
+  font-weight: 600;
+  color: var(--verde-800);
+  line-height: 1.25;
+}
+.bioma-hint.manual {
+  color: var(--muted);
+  font-weight: 500;
+}
 
 /* ---------------- Modo Guiado (Agente Novato) ---------------- */
 body.guia-off [data-guia] { display: none !important; }
