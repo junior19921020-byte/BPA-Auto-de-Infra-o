@@ -362,9 +362,14 @@
                   <option>Outro documento</option>
                 </select>
               </label>
-              <label class="btn btn-ghost btn-sm file-btn">📷 Anexar documento(s)
-                <input type="file" id="input-docs-autuado" accept="image/*" multiple>
-              </label>
+              <div class="doc-anexo-actions" style="display:flex;flex-wrap:wrap;gap:.45rem;">
+                <label class="btn btn-primary btn-sm file-btn">📸 Tirar foto
+                  <input type="file" id="input-docs-autuado-camera" accept="image/*" capture="environment">
+                </label>
+                <label class="btn btn-ghost btn-sm file-btn">📎 Galeria / Arquivo
+                  <input type="file" id="input-docs-autuado" accept="image/*" multiple>
+                </label>
+              </div>
             </div>
             <div id="docs-autuado-preview" class="docs-grid"></div>
           </section>
@@ -941,6 +946,6 @@
   <script src="js/legislation.js?v=7"></script>
   <script src="js/db.js"></script>
   <script type="module" src="js/cloud.js?v=19"></script>
-  <script src="js/app.js?v=22"></script>
+  <script src="js/app.js?v=23"></script>
 </body>
 </html>

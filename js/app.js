@@ -1684,10 +1684,9 @@
         <input type="text" data-doc-desc="${i}" maxlength="120" value="${esc(d.descricao || "")}" placeholder="Observação (opcional, ex.: frente)">
       </div>`).join("");
   }
-  $("#input-docs-autuado")?.addEventListener("change", async (e) => {
-    const files = Array.from(e.target.files || []);
-    e.target.value = "";
-    if (!wiz.auto) return;
+  async function adicionarDocsAutuado(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length || !wiz.auto) return;
     if (!Array.isArray(wiz.auto.docsAutuado)) wiz.auto.docsAutuado = [];
     const livres = 4 - wiz.auto.docsAutuado.length;
     if (livres <= 0) { toast("Limite de 4 documentos do autuado atingido.", true); return; }
@@ -1703,6 +1702,16 @@
     }
     wiz.dirty = true;
     renderDocsAutuado();
+  }
+  $("#input-docs-autuado")?.addEventListener("change", async (e) => {
+    const files = e.target.files;
+    await adicionarDocsAutuado(files);
+    e.target.value = "";
+  });
+  $("#input-docs-autuado-camera")?.addEventListener("change", async (e) => {
+    const files = e.target.files;
+    await adicionarDocsAutuado(files);
+    e.target.value = "";
   });
   $("#docs-autuado-preview")?.addEventListener("input", (e) => {
     const idx = e.target.dataset?.docDesc;
