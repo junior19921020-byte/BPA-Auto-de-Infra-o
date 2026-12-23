@@ -198,6 +198,211 @@ async function handleReverseGeocode(res, searchParams) {
   }
 }
 
+const appAnaliseCache = new Map(); // "lat,lng" -> { ts, payload }
+const APP_CACHE_TTL_MS = 15 * 60 * 1000;
+const APP_CACHE_MAX = 500;
+const OVERPASS_ENDPOINTS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter"
+];
+
+function pointToSegDistMeters(lat, lng, aLat, aLng, bLat, bLng) {
+  const cosLat = Math.cos((lat * Math.PI) / 180);
+  const mLat = 111319.4908;
+  const mLng = mLat * cosLat;
+  const ax = (aLng - lng) * mLng;
+  const ay = (aLat - lat) * mLat;
+  const bx = (bLng - lng) * mLng;
+  const by = (bLat - lat) * mLat;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  const t = lenSq > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq)) : 0;
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+
+function minDistToOverpassElement(lat, lng, el) {
+  if (el.type === "node" && Number.isFinite(el.lat) && Number.isFinite(el.lon)) {
+    return pointToSegDistMeters(lat, lng, el.lat, el.lon, el.lat, el.lon);
+  }
+  let minD = Infinity;
+  const scanGeom = (geom) => {
+    if (!Array.isArray(geom) || !geom.length) return;
+    if (geom.length === 1) {
+      const p = geom[0];
+      const d = pointToSegDistMeters(lat, lng, p.lat, p.lon, p.lat, p.lon);
+      if (d < minD) minD = d;
+      return;
+    }
+    for (let i = 0; i < geom.length - 1; i++) {
+      const a = geom[i], b = geom[i + 1];
+      if (!a || !b) continue;
+      const d = pointToSegDistMeters(lat, lng, a.lat, a.lon, b.lat, b.lon);
+      if (d < minD) minD = d;
+    }
+  };
+  if (Array.isArray(el.geometry)) scanGeom(el.geometry);
+  if (Array.isArray(el.members)) {
+    for (const m of el.members) {
+      if (Array.isArray(m?.geometry)) scanGeom(m.geometry);
+    }
+  }
+  return minD;
+}
+
+function classifyAppElement(tags, distM) {
+  const nat = String(tags?.natural || "").toLowerCase();
+  const wet = String(tags?.wetland || "").toLowerCase();
+  const ww = String(tags?.waterway || "").toLowerCase();
+  const nome = String(tags?.name || "").trim();
+
+  if (nat === "spring") {
+    return {
+      tipo: "Nascente",
+      nome: nome || "Nascente mapeada",
+      faixaLegal: "Raio mínimo de 50 m (Lei nº 12.651/2012, art. 4º, IV)",
+      nivel: distM <= 50 ? "alto" : "medio"
+    };
+  }
+  if (nat === "mangrove" || wet === "mangrove") {
+    return {
+      tipo: "Manguezal",
+      nome: nome || "Área de manguezal",
+      faixaLegal: "APP em toda sua extensão (Lei nº 12.651/2012, art. 4º, VII)",
+      nivel: distM <= 30 ? "alto" : "medio"
+    };
+  }
+  if (nat === "wetland") {
+    return {
+      tipo: "Área úmida / várzea / brejo",
+      nome: nome || "Área úmida / alagadiça",
+      faixaLegal: "Possível APP — verificar vereda/mangue/margem (art. 4º)",
+      nivel: distM <= 30 ? "alto" : "medio"
+    };
+  }
+  if (nat === "sand" || nat === "beach" || nat === "coastline") {
+    return {
+      tipo: "Restinga / Duna / Orla",
+      nome: nome || "Feição costeira / restinga",
+      faixaLegal: "Possível APP de restinga/duna (Lei nº 12.651/2012, art. 4º, VI)",
+      nivel: distM <= 50 ? "medio" : "baixo"
+    };
+  }
+  if (ww) {
+    const labelMap = {
+      river: "Rio",
+      stream: "Igarapé / Córrego",
+      canal: "Canal",
+      drain: "Vala / Dreno",
+      brook: "Riacho"
+    };
+    return {
+      tipo: "Curso d'água",
+      nome: nome || labelMap[ww] || "Curso d'água mapeado",
+      faixaLegal: "30 m a 500 m conforme largura da calha (Lei nº 12.651/2012, art. 4º, I)",
+      nivel: distM <= 50 ? "alto" : "medio"
+    };
+  }
+  if (nat === "water") {
+    return {
+      tipo: "Lago / Lagoa / Corpo d'água",
+      nome: nome || "Corpo d'água mapeado",
+      faixaLegal: "30 m a 100 m conforme área/zona (Lei nº 12.651/2012, art. 4º, II/III)",
+      nivel: distM <= 50 ? "alto" : "medio"
+    };
+  }
+  return null;
+}
+
+async function handleAnaliseApp(res, searchParams) {
+  const rawLat = String(searchParams.get("lat") || "").trim().replace(",", ".");
+  const rawLng = String(searchParams.get("lng") || "").trim().replace(",", ".");
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
+
+  if (!rawLat || !rawLng || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return sendJson(res, 400, { error: "Coordenadas inválidas. Informe latitude (-90 a 90) e longitude (-180 a 180)." });
+  }
+
+  const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+  const cached = appAnaliseCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < APP_CACHE_TTL_MS) {
+    return sendJson(res, 200, cached.payload);
+  }
+
+  const query = `[out:json][timeout:6];(
+    way["waterway"~"^(river|stream|canal|drain|brook)$"](around:200,${lat.toFixed(6)},${lng.toFixed(6)});
+    node["natural"="spring"](around:100,${lat.toFixed(6)},${lng.toFixed(6)});
+    way["natural"~"^(water|wetland|mangrove|beach|sand|coastline)$"](around:150,${lat.toFixed(6)},${lng.toFixed(6)});
+    relation["natural"~"^(water|wetland|mangrove)$"](around:150,${lat.toFixed(6)},${lng.toFixed(6)});
+  );out geom qt;`;
+
+  let elements = null;
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
+          "User-Agent": "AI-e-BPA-PMMA/1.0"
+        },
+        body: `data=${encodeURIComponent(query)}`,
+        signal: AbortSignal.timeout(6500)
+      });
+      if (!resp.ok) continue;
+      const json = await resp.json().catch(() => null);
+      if (json && Array.isArray(json.elements)) {
+        elements = json.elements;
+        break;
+      }
+    } catch {
+      // tenta próximo espelho Overpass
+    }
+  }
+
+  if (!elements) {
+    return sendJson(res, 200, {
+      ok: true,
+      status: "indisponivel",
+      itens: [],
+      avisoLegal: "Consulta online de hidrografia indisponível no momento. Verificar em campo se há curso d'água, nascente, manguezal ou restinga (Lei nº 12.651/2012, art. 4º)."
+    });
+  }
+
+  const dedup = new Map();
+  for (const el of elements) {
+    const distM = minDistToOverpassElement(lat, lng, el);
+    if (!Number.isFinite(distM) || distM > 250) continue;
+    const info = classifyAppElement(el.tags, distM);
+    if (!info) continue;
+    const key = `${info.tipo}|${info.nome.toLowerCase()}`;
+    const roundedDist = Math.round(distM);
+    const prev = dedup.get(key);
+    if (!prev || roundedDist < prev.distanciaM) {
+      dedup.set(key, { ...info, distanciaM: roundedDist });
+    }
+  }
+
+  const itens = Array.from(dedup.values())
+    .sort((a, b) => a.distanciaM - b.distanciaM)
+    .slice(0, 5);
+
+  const payload = {
+    ok: true,
+    status: itens.length ? "encontrado" : "sem_indicios",
+    itens,
+    avisoLegal: "Indicativo técnico auxiliar (hidrografia OpenStreetMap). Confirmar em campo a calha regular, nascentes, manguezais ou declividade > 45° (Lei nº 12.651/2012, art. 4º)."
+  };
+
+  if (appAnaliseCache.size >= APP_CACHE_MAX) {
+    const firstKey = appAnaliseCache.keys().next().value;
+    if (firstKey !== undefined) appAnaliseCache.delete(firstKey);
+  }
+  appAnaliseCache.set(cacheKey, { ts: Date.now(), payload });
+
+  return sendJson(res, 200, payload);
+}
+
 function escapeHtml(str) {
   return String(str ?? "").replace(/[&<>"']/g, (m) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -484,6 +689,16 @@ const server = http.createServer((req, res) => {
       return;
     }
     handleReverseGeocode(res, parsedUrl.searchParams);
+    return;
+  }
+
+  if (parsedUrl.pathname === "/api/analise-app") {
+    if (req.method === "HEAD") {
+      res.writeHead(405);
+      res.end();
+      return;
+    }
+    handleAnaliseApp(res, parsedUrl.searchParams);
     return;
   }
 

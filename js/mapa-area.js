@@ -98,6 +98,9 @@
     let activeLayerMode = "sat";
     let gpsMarker = null;
     let shapeLayer = null;
+    let protectedLayer = null;
+    let protectedVisible = true;
+    let pendingProtectedFeatures = null;
     let vertexMarkers = [];
     let vertices = [];
     let drawing = false;
@@ -284,6 +287,9 @@
           addVertex(ev.latlng.lat, ev.latlng.lng, { pan: false });
         });
 
+        if (pendingProtectedFeatures) {
+          buildProtectedLayer(pendingProtectedFeatures);
+        }
         renderGeometry();
       }
 
@@ -422,6 +428,82 @@
       invalidate();
     }
 
+    function escHtml(v) {
+      return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function buildProtectedLayer(features) {
+      if (!map || !window.L || !Array.isArray(features)) return;
+      if (protectedLayer) {
+        map.removeLayer(protectedLayer);
+        protectedLayer = null;
+      }
+      protectedLayer = window.L.geoJSON(
+        { type: "FeatureCollection", features },
+        {
+          style: (feature) => {
+            const p = feature?.properties || {};
+            if (p.tipo === "TI") {
+              return { color: "#9333ea", fillColor: "#a855f7", fillOpacity: 0.2, weight: 2 };
+            }
+            if (/prote[cç][aã]o integral/i.test(p.grupo || "")) {
+              return { color: "#047857", fillColor: "#10b981", fillOpacity: 0.2, weight: 2 };
+            }
+            return { color: "#0284c7", fillColor: "#38bdf8", fillOpacity: 0.12, weight: 1.8, dashArray: "6, 4" };
+          },
+          onEachFeature: (feature, layer) => {
+            layer.on("click", (ev) => {
+              if (drawing) {
+                if (window.L.DomEvent) window.L.DomEvent.stopPropagation(ev);
+                addVertex(ev.latlng.lat, ev.latlng.lng, { pan: false });
+                return;
+              }
+              const p = feature?.properties || {};
+              const html =
+                `<div class="bpa-vertex-popup">` +
+                `<strong>${escHtml(p.nome || "Área Protegida")}</strong>` +
+                `<div>${escHtml(p.categoria || p.tipo)} · ${escHtml(p.esfera || "")}</div>` +
+                (p.grupo && p.grupo !== p.categoria ? `<div>${escHtml(p.grupo)}</div>` : "") +
+                (p.etnia ? `<div>Etnia: ${escHtml(p.etnia)}${p.fase ? " · " + escHtml(p.fase) : ""}</div>` : "") +
+                (p.orgao ? `<div style="color:#4b5563;font-size:11px;">${escHtml(p.orgao)}</div>` : "") +
+                `</div>`;
+              layer.bindPopup(html).openPopup(ev.latlng);
+            });
+          }
+        }
+      );
+      if (protectedVisible) {
+        protectedLayer.addTo(map);
+        protectedLayer.bringToBack();
+      }
+    }
+
+    function loadProtectedOverlay(features) {
+      if (!Array.isArray(features) || !features.length) return;
+      pendingProtectedFeatures = features;
+      if (map) {
+        buildProtectedLayer(features);
+      }
+    }
+
+    function setProtectedVisible(visible) {
+      protectedVisible = Boolean(visible);
+      if (!map || !protectedLayer) return protectedVisible;
+      if (protectedVisible) {
+        if (!map.hasLayer(protectedLayer)) {
+          protectedLayer.addTo(map);
+          protectedLayer.bringToBack();
+        }
+      } else if (map.hasLayer(protectedLayer)) {
+        map.removeLayer(protectedLayer);
+      }
+      return protectedVisible;
+    }
+
+    function isProtectedVisible() {
+      return protectedVisible;
+    }
+
     return {
       ensureMap,
       setCenter,
@@ -436,7 +518,10 @@
       getVertices,
       getData,
       fitPolygon,
-      invalidate
+      invalidate,
+      loadProtectedOverlay,
+      setProtectedVisible,
+      isProtectedVisible
     };
   }
 

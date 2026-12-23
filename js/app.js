@@ -459,7 +459,7 @@
         agentePosto: agente.agentePosto || "Sd PM", agenteNome: agente.agenteNome || "", agenteMatricula: agente.agenteMatricula || ""
       },
       artigoId: null, enquadramentos: [], itens: [], fotos: [], docsAutuado: [], sig: { agente: null, autuado: null },
-      total: 0, memoria: "", regiao: "", areaMedida: null
+      total: 0, memoria: "", regiao: "", areaMedida: null, analiseAmbiental: null
     };
   }
   const artigoById = (id) => window.LEGISLACAO.find((a) => a.id === id);
@@ -765,6 +765,9 @@
   }
 
   function abrirAssistente(auto) {
+    clearTimeout(analiseDebounce);
+    analiseReqSeq++;
+    appReqSeq++;
     wiz.auto = auto;
     wiz.auto.enquadramentos = structuredClone(normalizarEnquadramentos(auto));
     wiz.auto.artigoId = null;
@@ -801,6 +804,13 @@
     } else {
       renderAreaResult(auto.areaMedida?.areaM2 > 0 ? { ...auto.areaMedida, hasPolygon: true } : { vertices: [], areaM2: 0, areaHa: 0, perimetroM: 0, hasPolygon: false });
     }
+    if (auto.analiseAmbiental) {
+      renderAnaliseAmbiental(auto.analiseAmbiental);
+    } else {
+      const box = $("#geo-analise-box");
+      if (box) box.hidden = true;
+    }
+    carregarOverlayProtegido();
     syncDmsFromDecimal();
     const initLat = parseCoord(auto.f.latitude), initLng = parseCoord(auto.f.longitude);
     const hasCoords = isFinite(initLat) && isFinite(initLng) && initLat >= -90 && initLat <= 90 && initLng >= -180 && initLng <= 180;
@@ -1005,6 +1015,7 @@
       $("#gps-info").textContent = `${toDMS(lat, true)} · ${toDMS(lng, false)}`;
       biomaManual = false;
       aplicarBiomaAutomatico(lat, lng, F("municipio").value, { force: true, dirty: true });
+      agendarAnaliseAmbiental(lat, lng);
     } else if (axis.empty) {
       $("#gps-info").textContent = "";
     }
@@ -1028,6 +1039,214 @@
     }
     if (dirty) wiz.dirty = true;
     return res;
+  }
+
+  let analiseReqSeq = 0;
+  let appReqSeq = 0;
+  let analiseDebounce = null;
+  let overlayLoadedOnMap = false;
+
+  async function carregarOverlayProtegido() {
+    if (!window.AreasProtegidas) return;
+    await window.AreasProtegidas.load();
+    if (mapaCtrl && !overlayLoadedOnMap) {
+      const feats = window.AreasProtegidas.getFeatures();
+      if (feats.length) {
+        mapaCtrl.loadProtectedOverlay(feats);
+        overlayLoadedOnMap = true;
+      }
+    }
+  }
+
+  function renderAnaliseAmbiental(aa) {
+    const box = $("#geo-analise-box");
+    const ucCard = $("#analise-uc-card");
+    const tiCard = $("#analise-ti-card");
+    const appCard = $("#analise-app-card");
+    const dicaEl = $("#geo-analise-dica");
+    const avisoEl = $("#geo-analise-aviso");
+    if (!box || !ucCard || !tiCard || !appCard) return;
+
+    if (!aa) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+
+    const ucs = Array.isArray(aa.ucs) ? aa.ucs : [];
+    const tis = Array.isArray(aa.tis) ? aa.tis : [];
+    const prox = Array.isArray(aa.proximas) ? aa.proximas : [];
+
+    // Card 1: Unidade de Conservação
+    if (ucs.length) {
+      const isPI = ucs.some((u) => /prote[cç][aã]o integral/i.test(u.grupo || ""));
+      ucCard.className = `analise-card ${isPI ? "danger" : "warn"}`;
+      ucCard.innerHTML = `<small class="analise-k">Unidade de Conservação</small>`
+        + ucs.map((u) => `<strong>${isPI && /prote[cç][aã]o integral/i.test(u.grupo || "") ? "🚨 " : "⚠ "}${esc(u.nome)}</strong>`
+          + `<span class="analise-sub">${esc(u.grupo || u.categoria)}${u.esfera ? " · " + esc(u.esfera) : ""}${u.orgao ? " · " + esc(u.orgao) : ""}</span>`).join("");
+    } else if (prox.some((p) => p.tipo === "UC")) {
+      const pUc = prox.find((p) => p.tipo === "UC");
+      ucCard.className = "analise-card info";
+      ucCard.innerHTML = `<small class="analise-k">Unidade de Conservação</small>`
+        + `<strong>Próxima (${pUc.distanciaM} m)</strong>`
+        + `<span class="analise-sub">${esc(pUc.nome)} (${esc(pUc.grupo || pUc.categoria)}) — conferir zona de amortecimento.</span>`;
+    } else {
+      ucCard.className = "analise-card ok";
+      ucCard.innerHTML = `<small class="analise-k">Unidade de Conservação</small>`
+        + `<strong>${aa.carregado ? "✓ Fora de UC cadastrada" : "Carregando base…"}</strong>`
+        + `<span class="analise-sub">${aa.carregado ? "Base CNUC/MMA 2026 + SEMA-MA" : "Aguarde…"}</span>`;
+    }
+
+    // Card 2: Terra Indígena
+    if (tis.length) {
+      tiCard.className = "analise-card danger";
+      tiCard.innerHTML = `<small class="analise-k">Terra Indígena (FUNAI)</small>`
+        + tis.map((t) => `<strong>🚨 TI ${esc(t.nome)}</strong>`
+          + `<span class="analise-sub">${esc(t.fase || "Terra Indígena")}${t.etnia ? " · Etnia: " + esc(t.etnia) : ""}</span>`).join("");
+    } else if (prox.some((p) => p.tipo === "TI")) {
+      const pTi = prox.find((p) => p.tipo === "TI");
+      tiCard.className = "analise-card info";
+      tiCard.innerHTML = `<small class="analise-k">Terra Indígena (FUNAI)</small>`
+        + `<strong>Próxima (${pTi.distanciaM} m)</strong>`
+        + `<span class="analise-sub">TI ${esc(pTi.nome)} (${esc(pTi.fase || "entorno")})</span>`;
+    } else {
+      tiCard.className = "analise-card ok";
+      tiCard.innerHTML = `<small class="analise-k">Terra Indígena (FUNAI)</small>`
+        + `<strong>${aa.carregado ? "✓ Fora de TI cadastrada" : "Carregando base…"}</strong>`
+        + `<span class="analise-sub">${aa.carregado ? "Base FUNAI / INPE TerraBrasilis" : "Aguarde…"}</span>`;
+    }
+
+    // Card 3: Indicativo de APP
+    const app = aa.app;
+    if (!app || app.status === "carregando") {
+      appCard.className = "analise-card info";
+      appCard.innerHTML = `<small class="analise-k">Indicativo de APP</small>`
+        + `<strong>Consultando hidrografia…</strong>`
+        + `<span class="analise-sub">Lei nº 12.651/2012, art. 4º</span>`;
+    } else if (app.status === "offline") {
+      const isCosteiro = String(F("bioma")?.value || "").includes("Zona Costeira");
+      appCard.className = `analise-card ${isCosteiro ? "warn" : "info"}`;
+      appCard.innerHTML = `<small class="analise-k">Indicativo de APP (offline)</small>`
+        + `<strong>${isCosteiro ? "⚠ Área costeira (verificar mangue/restinga)" : "Verificar em campo"}</strong>`
+        + `<span class="analise-sub">${isCosteiro ? "Manguezal e restinga podem configurar APP integral (art. 4º, VI/VII)." : "Sem internet para consultar hidrografia OSM. Conferir rios, nascentes e declividade."}</span>`;
+    } else if (app.status === "indisponivel") {
+      appCard.className = "analise-card info";
+      appCard.innerHTML = `<small class="analise-k">Indicativo de APP</small>`
+        + `<strong>Consulta indisponível</strong>`
+        + `<span class="analise-sub">Conferir em campo (cursos d'água, nascentes, manguezal ou restinga).</span>`;
+    } else if (Array.isArray(app.itens) && app.itens.length) {
+      const temAlto = app.itens.some((i) => i.nivel === "alto");
+      appCard.className = `analise-card ${temAlto ? "warn" : "info"}`;
+      appCard.innerHTML = `<small class="analise-k">Indicativo de APP (auxiliar)</small>`
+        + app.itens.slice(0, 3).map((i) => `<strong>${i.nivel === "alto" ? "⚠ " : "ℹ "}${esc(i.tipo)}: ${esc(i.nome)} (~${i.distanciaM} m)</strong>`
+          + `<span class="analise-sub">${esc(i.faixaLegal)}</span>`).join("");
+    } else {
+      appCard.className = "analise-card ok";
+      appCard.innerHTML = `<small class="analise-k">Indicativo de APP (auxiliar)</small>`
+        + `<strong>Sem feições próximas (200 m)</strong>`
+        + `<span class="analise-sub">Mapas abertos podem omitir igarapés/nascentes — confirmar em campo.</span>`;
+    }
+
+    // Dica jurídica automática
+    if (dicaEl) {
+      const dicas = [];
+      if (ucs.some((u) => /prote[cç][aã]o integral/i.test(u.grupo || ""))) {
+        dicas.push("Área em Unidade de Conservação de Proteção Integral: verifique eventual agravante do Decreto nº 6.514/2008 e tipificação específica de UC (ex.: arts. 85–93) na Etapa 3.");
+      } else if (ucs.length) {
+        dicas.push("Área em UC de Uso Sustentável: confira se a conduta viola o Plano de Manejo ou autorização da unidade gestora.");
+      }
+      if (tis.length) {
+        dicas.push("Sobreposição com Terra Indígena: registre a ocorrência detalhadamente e considere comunicação imediata à FUNAI / PF / MPF.");
+      }
+      if (app?.itens?.some((i) => i.nivel === "alto")) {
+        dicas.push("Proximidade de possível APP: confirme largura da calha/nascente/manguezal em campo (Lei nº 12.651/2012, art. 4º) e avalie enquadramento específico (ex.: art. 43).");
+      }
+      if (dicas.length) {
+        dicaEl.textContent = "💡 " + dicas.join(" ");
+        dicaEl.hidden = false;
+      } else {
+        dicaEl.hidden = true;
+      }
+    }
+
+    if (avisoEl && app?.avisoLegal) {
+      avisoEl.textContent = app.avisoLegal;
+    }
+  }
+
+  async function atualizarAnaliseAmbiental(lat, lng, vertices = null, { buscarApp = false } = {}) {
+    const hasCoords = isValidLatLng(lat, lng);
+    const verts = Array.isArray(vertices) ? vertices : (mapaCtrl ? mapaCtrl.getVertices() : []);
+    if (!hasCoords && verts.length === 0) {
+      clearTimeout(analiseDebounce);
+      analiseReqSeq++;
+      appReqSeq++;
+      const box = $("#geo-analise-box");
+      if (box) box.hidden = true;
+      if (wiz.auto) wiz.auto.analiseAmbiental = null;
+      return null;
+    }
+
+    if (buscarApp) clearTimeout(analiseDebounce);
+
+    const reqId = ++analiseReqSeq;
+    await carregarOverlayProtegido();
+    if (reqId !== analiseReqSeq) return null;
+
+    const baseRes = window.AreasProtegidas
+      ? window.AreasProtegidas.analisarSincrono(lat, lng, verts)
+      : { carregado: false, ucs: [], tis: [], proximas: [], fonte: "CNUC/MMA 2026 · SEMA-MA · FUNAI/INPE" };
+
+    const prevApp = wiz.auto?.analiseAmbiental?.app;
+    const appInicial = buscarApp
+      ? (isOnline() && hasCoords ? { status: "carregando", itens: [] } : { status: "offline", itens: [] })
+      : (prevApp || { status: isOnline() ? "indisponivel" : "offline", itens: [] });
+
+    const aa = { ...baseRes, app: appInicial, atualizadoEm: new Date().toISOString() };
+    if (wiz.auto) wiz.auto.analiseAmbiental = aa;
+    renderAnaliseAmbiental(aa);
+
+    if (buscarApp && isOnline() && hasCoords) {
+      const myAppReq = ++appReqSeq;
+      let appResult;
+      try {
+        const resp = await fetch(`/api/analise-app?lat=${encodeURIComponent(lat.toFixed(6))}&lng=${encodeURIComponent(lng.toFixed(6))}`);
+        const data = await resp.json().catch(() => null);
+        if (myAppReq !== appReqSeq) return aa;
+        if (resp.ok && data && data.ok) {
+          appResult = {
+            status: data.status || "sem_indicios",
+            itens: Array.isArray(data.itens) ? data.itens : [],
+            avisoLegal: data.avisoLegal || ""
+          };
+        } else {
+          appResult = { status: "indisponivel", itens: [] };
+        }
+      } catch {
+        if (myAppReq !== appReqSeq) return aa;
+        appResult = { status: "indisponivel", itens: [] };
+      }
+      if (wiz.auto) {
+        const cur = wiz.auto.analiseAmbiental || aa;
+        wiz.auto.analiseAmbiental = { ...cur, app: appResult, atualizadoEm: new Date().toISOString() };
+        renderAnaliseAmbiental(wiz.auto.analiseAmbiental);
+        return wiz.auto.analiseAmbiental;
+      }
+      aa.app = appResult;
+      renderAnaliseAmbiental(aa);
+    }
+    return aa;
+  }
+
+  function agendarAnaliseAmbiental(lat, lng) {
+    // Roda UC/TI offline na hora; consulta APP online com debounce de 700 ms
+    atualizarAnaliseAmbiental(lat, lng, null, { buscarApp: false });
+    clearTimeout(analiseDebounce);
+    analiseDebounce = setTimeout(() => {
+      if (isValidLatLng(lat, lng) && isOnline()) {
+        atualizarAnaliseAmbiental(lat, lng, null, { buscarApp: true });
+      }
+    }, 700);
   }
 
   const fmtM2 = (v) => `${Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 1 })} m²`;
@@ -1120,6 +1339,8 @@
         const caption = $("#gps-map-caption");
         if (caption) caption.textContent = `${toDMS(lat, true)} · ${toDMS(lng, false)} (${lat.toFixed(6)}, ${lng.toFixed(6)})`;
       }
+      const curLat = parseCoord(F("latitude").value), curLng = parseCoord(F("longitude").value);
+      atualizarAnaliseAmbiental(curLat, curLng, data.vertices, { buscarApp: false });
     }
   }) || null;
 
@@ -1158,6 +1379,7 @@
       if (mapaCtrl) {
         mapaCtrl.ensureMap(targetLat, targetLng, targetZoom);
         mapaCtrl.setLayer(mapLayer);
+        carregarOverlayProtegido();
         if (hasLatLng) {
           mapaCtrl.setCenter(targetLat, targetLng, targetZoom);
         } else {
@@ -1343,6 +1565,29 @@
     const lat = parseCoord(F("latitude").value), lng = parseCoord(F("longitude").value);
     atualizarPreviewMapa(lat, lng, { reload: true });
   });
+  $("#btn-map-uc")?.addEventListener("click", () => {
+    const next = !(mapaCtrl ? mapaCtrl.isProtectedVisible() : true);
+    if (mapaCtrl) mapaCtrl.setProtectedVisible(next);
+    const btn = $("#btn-map-uc");
+    if (btn) btn.setAttribute("aria-pressed", String(next));
+    const leg = $("#gps-map-legend");
+    if (leg) leg.hidden = !next;
+    if (next) carregarOverlayProtegido();
+  });
+  $("#btn-copiar-gms")?.addEventListener("click", async () => {
+    const lat = parseCoord(F("latitude").value), lng = parseCoord(F("longitude").value);
+    if (!isValidLatLng(lat, lng)) {
+      toast("Informe coordenadas válidas antes de copiar.", true);
+      return;
+    }
+    const txt = `${toDMS(lat, true)}, ${toDMS(lng, false)} (${lat.toFixed(6)}, ${lng.toFixed(6)})`;
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast(`Coordenadas copiadas: ${toDMS(lat, true)}, ${toDMS(lng, false)}`);
+    } catch {
+      toast(txt);
+    }
+  });
   $("#btn-map-close")?.addEventListener("click", () => {
     setAreaDrawUI(false);
     const preview = $("#gps-map-preview");
@@ -1469,6 +1714,7 @@
       aplicarBiomaAutomatico(latitude, longitude, "", { force: true, dirty: true });
       atualizarPreviewMapa(latitude, longitude, { show: true });
       wiz.dirty = true;
+      atualizarAnaliseAmbiental(latitude, longitude, null, { buscarApp: true });
       await identificarLocalPorCoordenadas(latitude, longitude);
     } catch (err) {
       info.textContent = "";
@@ -1511,6 +1757,7 @@
     biomaManual = false;
     aplicarBiomaAutomatico(lat, lng, F("municipio").value, { force: true, dirty: true });
     atualizarPreviewMapa(lat, lng, { show: true });
+    atualizarAnaliseAmbiental(lat, lng, null, { buscarApp: true });
     const btn = $("#btn-geo-lookup");
     btn.disabled = true;
     try {
@@ -1929,6 +2176,15 @@
     const linhas = [
       `Em ${dataTxt}, no município de ${mun}/${uf}${ref}${coords}, durante fiscalização ambiental realizada por guarnição do Batalhão de Polícia Ambiental (PMMA), foi constatada infração atribuída a ${autuado}:`
     ];
+    const aa = wiz.auto?.analiseAmbiental;
+    if (aa) {
+      if (Array.isArray(aa.ucs) && aa.ucs.length) {
+        linhas.push(`Observação de área protegida: local inserido em Unidade de Conservação — ${aa.ucs.map((u) => `${u.nome} (${u.grupo || u.categoria}${u.esfera ? " · " + u.esfera : ""})`).join("; ")}.`);
+      }
+      if (Array.isArray(aa.tis) && aa.tis.length) {
+        linhas.push(`Observação de área protegida: sobreposição com Terra Indígena — ${aa.tis.map((t) => `${t.nome}${t.fase ? " (" + t.fase + ")" : ""}`).join("; ")}.`);
+      }
+    }
     if (enqs.length) {
       enqs.forEach((it, idx) => {
         const res = it.resumo || it.titulo || "";
@@ -2285,6 +2541,7 @@
         $("#gps-info").textContent = `${toDMS(lat, true)} · ${toDMS(lng, false)}`;
         biomaManual = false;
         aplicarBiomaAutomatico(lat, lng, F("municipio").value, { force: true, dirty: true });
+        agendarAnaliseAmbiental(lat, lng);
       }
     }
     else if (["quantidade", "valorBase", "acrescimo", "valorManual", "leiMunicipal"].includes(n)) recalcular();
@@ -2313,6 +2570,7 @@
         $("#gps-info").textContent = `${toDMS(lat, true)} · ${toDMS(lng, false)}`;
         biomaManual = false;
         aplicarBiomaAutomatico(lat, lng, F("municipio").value, { force: true, dirty: true });
+        agendarAnaliseAmbiental(lat, lng);
       }
     } else if (n === "municipio") {
       const r = atualizarRegiao();
@@ -3361,6 +3619,8 @@
       ["Referência", (a) => a.f.referencia], ["CAR", (a) => a.f.car],
       ["Área medida (m²)", (a) => a.areaMedida?.areaM2 ? Number(a.areaMedida.areaM2).toFixed(2).replace(".", ",") : ""],
       ["Área medida (ha)", (a) => a.areaMedida?.areaHa ? Number(a.areaMedida.areaHa).toFixed(4).replace(".", ",") : ""],
+      ["Unidade de Conservação", (a) => (a.analiseAmbiental?.ucs || []).map((u) => `${u.nome} (${u.grupo || u.categoria})`).join(" | ")],
+      ["Terra Indígena", (a) => (a.analiseAmbiental?.tis || []).map((t) => t.nome).join(" | ")],
       ["Tipo Pessoa", (a) => a.f.tipoPessoa], ["Autuado", (a) => a.f.nome], ["CPF/CNPJ", (a) => a.f.documento],
       ["Telefone", (a) => a.f.telefone], ["E-mail", (a) => a.f.email],
       ["Modo", (a) => a.f.modo], ["Enquadramento", (a) => artigoTexto(a)],
@@ -3464,6 +3724,21 @@
             return `${D("Área medida no mapa", `${fmtM2(am.areaM2)} (${fmtHa(am.areaHa)})`, "s2")}`
               + `${D("Perímetro / vértices", `${fmtPerim(am.perimetroM)} · ${verts.length} vértice(s)`, "s2")}`
               + (verts.length >= 3 ? D("Vértices do polígono (GMS)", vTxt, "s4") : "");
+          })() : ""}
+          ${a.analiseAmbiental ? (() => {
+            const aa = a.analiseAmbiental;
+            const partes = [];
+            if (Array.isArray(aa.ucs) && aa.ucs.length) {
+              partes.push(`UC: ${aa.ucs.map((u) => `${u.nome} (${u.grupo || u.categoria}${u.esfera ? " · " + u.esfera : ""})`).join("; ")}`);
+            }
+            if (Array.isArray(aa.tis) && aa.tis.length) {
+              partes.push(`TI: ${aa.tis.map((t) => `${t.nome}${t.fase ? " (" + t.fase + ")" : ""}`).join("; ")}`);
+            }
+            const appHits = Array.isArray(aa.app?.itens) ? aa.app.itens.filter((i) => i.nivel === "alto" || i.nivel === "medio") : [];
+            if (appHits.length) {
+              partes.push(`APP (indicativo — confirmar em campo): ${appHits.slice(0, 3).map((i) => `${i.tipo} "${i.nome}" a ~${i.distanciaM} m`).join("; ")}`);
+            }
+            return partes.length ? D("Sobreposição / Análise Ambiental", partes.join(" | "), "s4") : "";
           })() : ""}
         </div>
       </section>

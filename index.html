@@ -19,7 +19,7 @@
     .splash-brasao{width:128px;height:125px;object-fit:contain;opacity:1}
   </style>
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1">
-  <link rel="stylesheet" href="css/styles.css?v=25">
+  <link rel="stylesheet" href="css/styles.css?v=26">
 </head>
 <body class="gate-locked">
   <!-- ================= TELA DE INICIAÇÃO (SPLASH) ================= -->
@@ -350,11 +350,17 @@
                   <div class="gps-map-tools">
                     <button type="button" class="btn btn-ghost btn-xs" id="btn-map-sat" aria-pressed="true">🛰 Satélite</button>
                     <button type="button" class="btn btn-ghost btn-xs" id="btn-map-road" aria-pressed="false">🗺 Mapa</button>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btn-map-uc" aria-pressed="true" title="Mostrar ou ocultar limites de Unidades de Conservação e Terras Indígenas">🌳 UCs/TIs</button>
                     <button type="button" class="btn btn-ghost btn-xs" id="btn-map-close" aria-label="Fechar mapa">✕</button>
                   </div>
                 </div>
                 <div id="gps-map-offline-banner" class="gps-map-offline" hidden>Modo offline: sem imagem de satélite, mas você pode marcar os vértices pelo GPS e calcular a área normalmente.</div>
                 <div id="gps-map-canvas" class="gps-map-canvas" role="application" aria-label="Mapa interativo para localização e medição de área"></div>
+                <div id="gps-map-legend" class="gps-map-legend">
+                  <span><i class="leg-dot leg-pi"></i>UC Proteção Integral</span>
+                  <span><i class="leg-dot leg-us"></i>UC Uso Sustentável</span>
+                  <span><i class="leg-dot leg-ti"></i>Terra Indígena</span>
+                </div>
                 <div class="area-tools">
                   <button type="button" class="btn btn-amber btn-xs" id="btn-medir-area" aria-pressed="false">✏️ Desenhar área no mapa</button>
                   <button type="button" class="btn btn-ghost btn-xs" id="btn-area-add-gps">📍 + Vértice GPS</button>
@@ -374,6 +380,25 @@
                 <div id="area-actions" class="area-actions" hidden>
                   <button type="button" class="btn btn-primary btn-xs" id="btn-area-aplicar-multa">💰 Usar na Multa (ha)</button>
                   <button type="button" class="btn btn-ghost btn-xs" id="btn-area-aplicar-embargo">🚫 Usar no Embargo (ha)</button>
+                </div>
+              </div>
+              <div id="geo-analise-box" class="geo-analise-box" hidden>
+                <div class="analise-head">
+                  <strong>🛡 Análise Ambiental do Ponto / Área</strong>
+                  <small id="geo-analise-fonte">CNUC/MMA · SEMA-MA · FUNAI · APP</small>
+                </div>
+                <div class="analise-grid">
+                  <div id="analise-uc-card" class="analise-card ok"></div>
+                  <div id="analise-ti-card" class="analise-card ok"></div>
+                  <div id="analise-app-card" class="analise-card info"></div>
+                </div>
+                <div id="geo-analise-dica" class="analise-dica" hidden></div>
+                <p id="geo-analise-aviso" class="analise-aviso">Análise de UCs/TIs usa base oficial CNUC/MMA 2026 + FUNAI/INPE embarcada (funciona offline). Indícios de APP são auxiliares (OpenStreetMap) — confirme sempre em campo.</p>
+                <div class="analise-links">
+                  <a id="link-prevfogo" class="btn btn-ghost btn-xs" href="https://terrabrasilis.dpi.inpe.br/queimadas/bdqueimadas/" target="_blank" rel="noopener noreferrer">🔥 Prevfogo / BDQueimadas</a>
+                  <a id="link-sicar" class="btn btn-ghost btn-xs" href="https://consultapublica.car.gov.br/publico/imoveis/index" target="_blank" rel="noopener noreferrer">🌿 Consultar CAR (SICAR)</a>
+                  <a id="link-mapbiomas" class="btn btn-ghost btn-xs" href="https://plataforma.alerta.mapbiomas.org/mapa" target="_blank" rel="noopener noreferrer">🛰 MapBiomas Alerta</a>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-copiar-gms">📋 Copiar GMS</button>
                 </div>
               </div>
             </div>
@@ -1032,7 +1057,8 @@
   <script src="js/db.js"></script>
   <script type="module" src="js/cloud.js?v=19"></script>
   <script src="vendor/leaflet/leaflet.js?v=1"></script>
-  <script src="js/mapa-area.js?v=1"></script>
-  <script src="js/app.js?v=27"></script>
+  <script src="js/areas-protegidas.js?v=1"></script>
+  <script src="js/mapa-area.js?v=2"></script>
+  <script src="js/app.js?v=29"></script>
 </body>
 </html>
