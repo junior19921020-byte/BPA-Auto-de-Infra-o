@@ -1301,7 +1301,8 @@ body.guia-off [data-guia] { display: none !important; }
 }
 
 /* ---------------- Campos Obrigatórios (*) ---------------- */
-.req-mark { color: var(--vermelho); font-weight: 800; margin-left: 2px; }
+.req-label { display: inline; }
+.req-mark { color: var(--vermelho); font-weight: 800; margin-left: 3px; }
 .req-legend { margin: -.25rem 0 .65rem; font-size: .78rem; }
 
 
