@@ -19,7 +19,7 @@
     .splash-brasao{width:128px;height:125px;object-fit:contain;opacity:1}
   </style>
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1">
-  <link rel="stylesheet" href="css/styles.css?v=26">
+  <link rel="stylesheet" href="css/styles.css?v=29">
 </head>
 <body class="gate-locked">
   <!-- ================= TELA DE INICIAÇÃO (SPLASH) ================= -->
@@ -267,6 +267,7 @@
                 <option>Cerrado</option>
                 <option>Caatinga</option>
                 <option>Zona Costeira e Marinha (Manguezal/Restinga)</option>
+                <option>Mata dos Cocais (Transição Amazônia/Cerrado)</option>
               </select>
               <small id="bioma-auto-info" class="bioma-hint" hidden></small>
             </label>
@@ -399,6 +400,7 @@
                   <a id="link-sicar" class="btn btn-ghost btn-xs" href="https://consultapublica.car.gov.br/publico/imoveis/index" target="_blank" rel="noopener noreferrer">🌿 Consultar CAR (SICAR)</a>
                   <a id="link-mapbiomas" class="btn btn-ghost btn-xs" href="https://plataforma.alerta.mapbiomas.org/mapa" target="_blank" rel="noopener noreferrer">🛰 MapBiomas Alerta</a>
                   <button type="button" class="btn btn-ghost btn-xs" id="btn-copiar-gms">📋 Copiar GMS</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btn-cf-app">📖 Art. 4º APP / RL (Cód. Florestal)</button>
                 </div>
               </div>
             </div>
@@ -708,7 +710,7 @@
       <div class="page-head">
         <div>
           <h1>Legislação Embarcada</h1>
-          <p class="muted">Decreto nº 6.514/2008 · Lei Estadual nº 5.405/1992 · IN SEMA nº 01/2024 · Lei Municipal nº 7.031/2022</p>
+          <p class="muted">Decreto nº 6.514/2008 · Código Florestal (Lei nº 12.651/2012) · Lei Estadual nº 5.405/1992 · IN SEMA nº 01/2024 · Lei Municipal nº 7.031/2022</p>
         </div>
       </div>
       <label class="search">
@@ -1047,18 +1049,68 @@
     </form>
   </dialog>
 
+  <!-- ================= MODAL CÓDIGO FLORESTAL (APP / RL) ================= -->
+  <dialog id="modal-cf-app" class="modal modal-cf" aria-labelledby="modal-cf-title">
+    <div class="modal-head">
+      <div>
+        <h2 id="modal-cf-title">Código Florestal — APP e Reserva Legal (MA)</h2>
+        <small class="muted">Lei Federal nº 12.651/2012, arts. 3º, I, 4º e 12 · LC nº 124/2007</small>
+      </div>
+      <form method="dialog"><button class="btn btn-ghost btn-sm" aria-label="Fechar">✕</button></form>
+    </div>
+    <div class="cf-modal-body">
+      <div class="cf-table-wrap">
+        <h3>Faixas de APP — Art. 4º (a partir da borda da calha do leito regular)</h3>
+        <table class="cf-table">
+          <thead><tr><th>Feição / Situação</th><th>Faixa mínima</th></tr></thead>
+          <tbody>
+            <tr><td>Curso d'água até 10 m de largura</td><td><b>30 m</b></td></tr>
+            <tr><td>Curso d'água de 10 m a 50 m</td><td><b>50 m</b></td></tr>
+            <tr><td>Curso d'água de 50 m a 200 m</td><td><b>100 m</b></td></tr>
+            <tr><td>Curso d'água de 200 m a 600 m</td><td><b>200 m</b></td></tr>
+            <tr><td>Curso d'água acima de 600 m</td><td><b>500 m</b></td></tr>
+            <tr><td>Nascentes e olhos d'água perenes</td><td><b>Raio de 50 m</b></td></tr>
+            <tr><td>Lagos e lagoas naturais</td><td><b>100 m</b> (rural &gt; 20 ha) · <b>50 m</b> (rural ≤ 20 ha) · <b>30 m</b> (urbano)</td></tr>
+            <tr><td>Manguezais</td><td><b>Toda a extensão</b></td></tr>
+            <tr><td>Restingas (fixadoras de dunas/mangues)</td><td><b>Área integral protegida</b></td></tr>
+            <tr><td>Encostas com declividade &gt; 45°</td><td><b>Toda a encosta</b> (100% na linha de maior declive)</td></tr>
+            <tr><td>Veredas</td><td><b>50 m</b> (a partir do espaço brejoso)</td></tr>
+            <tr><td>Bordas de tabuleiros / chapadas</td><td><b>≥ 100 m</b> em projeção horizontal</td></tr>
+            <tr><td>Topo de morros / montanhas / serras</td><td><b>Terço superior</b> (altura ≥ 100 m e inclinação média &gt; 25°)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cf-table-wrap">
+        <h3>Reserva Legal no Maranhão — Meridiano 44° W (Arts. 3º, I e 12)</h3>
+        <table class="cf-table">
+          <thead><tr><th>Recorte Legal / Fitofisionomia</th><th>Reserva Legal</th></tr></thead>
+          <tbody>
+            <tr><td><b>Amazônia Legal (Oeste de 44° W)</b> — Floresta (Bioma Amazônia)</td><td><b>80%</b> (art. 12, I, a)</td></tr>
+            <tr><td><b>Amazônia Legal (Oeste de 44° W)</b> — Cerrado <em>(ex.: Balsas, Imperatriz, Grajaú)</em></td><td><b>35%</b> (art. 12, I, b)</td></tr>
+            <tr><td><b>Amazônia Legal (Oeste de 44° W)</b> — Campos Gerais</td><td><b>20%</b> (art. 12, I, c)</td></tr>
+            <tr><td><b>Fora da Amazônia Legal (Leste de 44° W)</b> <em>(ex.: Caxias, Timon, Chapadinha)</em></td><td><b>20%</b> (art. 12, II)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="cf-modal-note">
+        <b>Atenção em campo:</b> a regra do <b>Meridiano 44° W</b> define a <b>Amazônia Legal</b> (critério legal), enquanto o <b>Bioma</b> (Amazônia, Cerrado, Caatinga) segue os limites oficiais do <b>IBGE 1:250.000</b>. Consulte a aba <b>Legislação → Código Florestal (APP/RL)</b> para ver todos os artigos.
+      </p>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Raiz exclusiva para impressão -->
   <div id="print-root" aria-hidden="true"></div>
 
-  <script src="js/municipios.js?v=2"></script>
-  <script src="js/legislation.js?v=7"></script>
+  <script src="js/biomas-ma.js?v=1"></script>
+  <script src="js/municipios.js?v=3"></script>
+  <script src="js/legislation.js?v=8"></script>
   <script src="js/db.js"></script>
   <script type="module" src="js/cloud.js?v=19"></script>
   <script src="vendor/leaflet/leaflet.js?v=1"></script>
   <script src="js/areas-protegidas.js?v=1"></script>
   <script src="js/mapa-area.js?v=2"></script>
-  <script src="js/app.js?v=29"></script>
+  <script src="js/app.js?v=30"></script>
 </body>
 </html>

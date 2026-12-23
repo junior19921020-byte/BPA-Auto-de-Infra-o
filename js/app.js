@@ -459,7 +459,7 @@
         agentePosto: agente.agentePosto || "Sd PM", agenteNome: agente.agenteNome || "", agenteMatricula: agente.agenteMatricula || ""
       },
       artigoId: null, enquadramentos: [], itens: [], fotos: [], docsAutuado: [], sig: { agente: null, autuado: null },
-      total: 0, memoria: "", regiao: "", areaMedida: null, analiseAmbiental: null
+      total: 0, memoria: "", regiao: "", areaMedida: null, analiseAmbiental: null, biomaMeta: null
     };
   }
   const artigoById = (id) => window.LEGISLACAO.find((a) => a.id === id);
@@ -1022,6 +1022,22 @@
     atualizarLinkMapa();
   }
 
+  function formatarBiomaDoc(f, biomaMeta) {
+    const base = f?.bioma || "";
+    if (!base) return "";
+    const partes = [base];
+    if (biomaMeta?.sistemaCosteiro && !base.includes("Zona Costeira")) {
+      partes.push("Sistema Costeiro-Marinho");
+    }
+    const lngNum = parseCoord(f?.longitude);
+    const amzLegal = typeof biomaMeta?.amazoniaLegal === "boolean"
+      ? biomaMeta.amazoniaLegal
+      : (Number.isFinite(lngNum) && lngNum >= -180 && lngNum <= 180 ? lngNum < -44.0 : null);
+    if (amzLegal === true) partes.push("Amazônia Legal — Oeste 44° W");
+    else if (amzLegal === false) partes.push("Fora da Amazônia Legal — Leste 44° W");
+    return partes.length > 1 ? `${partes[0]} (${partes.slice(1).join(" · ")})` : partes[0];
+  }
+
   function aplicarBiomaAutomatico(lat, lng, municipio, { force = false, dirty = false } = {}) {
     if (typeof window.detectarBioma !== "function") return null;
     if (biomaManual && !force) return null;
@@ -1030,6 +1046,15 @@
     const sel = F("bioma");
     if (sel && Array.from(sel.options).some((o) => o.value === res.bioma || o.text === res.bioma)) {
       sel.value = res.bioma;
+    }
+    if (wiz.auto) {
+      wiz.auto.biomaMeta = {
+        sistemaCosteiro: Boolean(res.sistemaCosteiro),
+        amazoniaLegal: typeof res.amazoniaLegal === "boolean" ? res.amazoniaLegal : null,
+        recorteLabel: res.recorteLabel || "",
+        reservaLegalRef: res.reservaLegalRef || "",
+        precisao: res.precisao || ""
+      };
     }
     const info = $("#bioma-auto-info");
     if (info) {
@@ -1124,7 +1149,7 @@
         + `<strong>Consultando hidrografia…</strong>`
         + `<span class="analise-sub">Lei nº 12.651/2012, art. 4º</span>`;
     } else if (app.status === "offline") {
-      const isCosteiro = String(F("bioma")?.value || "").includes("Zona Costeira");
+      const isCosteiro = String(F("bioma")?.value || "").includes("Zona Costeira") || Boolean(wiz.auto?.biomaMeta?.sistemaCosteiro);
       appCard.className = `analise-card ${isCosteiro ? "warn" : "info"}`;
       appCard.innerHTML = `<small class="analise-k">Indicativo de APP (offline)</small>`
         + `<strong>${isCosteiro ? "⚠ Área costeira (verificar mangue/restinga)" : "Verificar em campo"}</strong>`
@@ -1587,6 +1612,9 @@
     } catch {
       toast(txt);
     }
+  });
+  $("#btn-cf-app")?.addEventListener("click", () => {
+    $("#modal-cf-app")?.showModal();
   });
   $("#btn-map-close")?.addEventListener("click", () => {
     setAreaDrawUI(false);
@@ -2704,13 +2732,55 @@
   // Legislação embarcada
   // ======================================================================
   let legCat = "";
+  function renderCfRefBanner() {
+    return `<section class="cf-ref-banner" aria-label="Resumo rápido APP e Reserva Legal">
+      <h2>Guia Rápido — APP e Reserva Legal no Maranhão</h2>
+      <p>Lei Federal nº 12.651/2012 (Código Florestal), arts. 3º, I, 4º e 12 · LC nº 124/2007</p>
+      <div class="cf-ref-grid">
+        <div class="cf-table-wrap">
+          <h3>Faixas de APP — Art. 4º</h3>
+          <table class="cf-table">
+            <thead><tr><th>Feição</th><th>Faixa mínima</th></tr></thead>
+            <tbody>
+              <tr><td>Rio até 10 m</td><td><b>30 m</b></td></tr>
+              <tr><td>Rio de 10 m a 50 m</td><td><b>50 m</b></td></tr>
+              <tr><td>Rio de 50 m a 200 m</td><td><b>100 m</b></td></tr>
+              <tr><td>Rio de 200 m a 600 m</td><td><b>200 m</b></td></tr>
+              <tr><td>Rio acima de 600 m</td><td><b>500 m</b></td></tr>
+              <tr><td>Nascente / olho d'água perene</td><td><b>Raio 50 m</b></td></tr>
+              <tr><td>Manguezal / restinga fixadora</td><td><b>Área protegida</b></td></tr>
+              <tr><td>Encosta &gt; 45° / chapada</td><td><b>Integral / ≥ 100 m</b></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="cf-table-wrap">
+          <h3>Reserva Legal — Meridiano 44° W (MA)</h3>
+          <table class="cf-table">
+            <thead><tr><th>Recorte Legal</th><th>RL</th></tr></thead>
+            <tbody>
+              <tr><td>Amazônia Legal (Oeste 44° W) — Floresta</td><td><b>80%</b></td></tr>
+              <tr><td>Amazônia Legal (Oeste 44° W) — Cerrado</td><td><b>35%</b></td></tr>
+              <tr><td>Amazônia Legal (Oeste 44° W) — Campos</td><td><b>20%</b></td></tr>
+              <tr><td>Fora da Amazônia Legal (Leste 44° W)</td><td><b>20%</b></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>`;
+  }
   function renderLegislacao() {
-    $("#leg-chips").innerHTML = ["", ...window.CATEGORIAS].map((c) =>
+    const cfCat = window.CF_CAT || "Código Florestal (APP/RL)";
+    $("#leg-chips").innerHTML = ["", ...window.CATEGORIAS, cfCat].map((c) =>
       `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${legCat === c}">${c || "Todas"}</button>`).join("");
     const q = norm($("#leg-busca").value);
-    const list = window.LEGISLACAO.filter((a) => (!legCat || a.categoria === legCat) &&
+    const listLeg = legCat === cfCat ? [] : window.LEGISLACAO.filter((a) => (!legCat || a.categoria === legCat) &&
       (!q || norm([a.artigo, a.titulo, a.resumo, a.palavras, a.norma].join(" ")).includes(q)));
-    $("#leg-lista").innerHTML = list.length ? list.map((a) => `
+    const listCf = (!legCat || legCat === cfCat) && Array.isArray(window.CODIGO_FLORESTAL)
+      ? window.CODIGO_FLORESTAL.filter((c) => !q || norm([c.artigo, c.titulo, c.resumo, (c.detalhes || []).join(" "), c.palavras, c.norma].join(" ")).includes(q))
+      : [];
+
+    const bannerHtml = legCat === cfCat ? renderCfRefBanner() : "";
+    const cardsLeg = listLeg.map((a) => `
       <article class="leg-card ${a.esfera === "municipal" ? "municipal" : ""}">
         <div><span class="tag">${esc(a.categoria)}</span><small class="muted">${esc(a.norma)}</small></div>
         <h3>${esc(a.artigo)} — ${esc(a.titulo)}</h3>
@@ -2719,7 +2789,19 @@
         <span class="leg-faixa">Multa: ${esc(window.descreverFaixa(a.calc))}</span>
         ${a.calc.nota ? `<p class="nota">${esc(a.calc.nota)}</p>` : ""}
         <div><button type="button" class="btn btn-primary btn-sm" data-aplicar="${a.id}">Aplicar em Novo Auto →</button></div>
-      </article>`).join("") : `<div class="vazio">Nenhum dispositivo encontrado.</div>`;
+      </article>`).join("");
+    const cardsCf = listCf.map((c) => `
+      <article class="leg-card cf">
+        <div><span class="tag cf-tag">${esc(cfCat)}</span><small class="muted">${esc(c.norma)}</small></div>
+        <h3>${esc(c.artigo)} — ${esc(c.titulo)}</h3>
+        <p>${esc(c.resumo)}</p>
+        ${Array.isArray(c.detalhes) && c.detalhes.length ? `<ul class="cf-bullets">${c.detalhes.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
+        ${c.nota ? `<p class="nota">${esc(c.nota)}</p>` : ""}
+        ${c.enquadramentoId ? `<div><button type="button" class="btn btn-primary btn-sm" data-aplicar="${esc(c.enquadramentoId)}">${esc(c.enquadramentoLabel || "Aplicar infração relacionada →")}</button></div>` : ""}
+      </article>`).join("");
+
+    const body = cardsLeg + cardsCf;
+    $("#leg-lista").innerHTML = body ? (bannerHtml + body) : (bannerHtml + `<div class="vazio">Nenhum dispositivo encontrado.</div>`);
   }
   $("#leg-busca").addEventListener("input", renderLegislacao);
   $("#leg-chips").addEventListener("click", (e) => { const b = e.target.closest("[data-cat]"); if (b) { legCat = b.dataset.cat; renderLegislacao(); } });
@@ -3615,7 +3697,15 @@
       ["Número", (a) => a.numero], ["Status", (a) => a.status], ["Tipo", (a) => a.f.tipoDocumento],
       ["Data/Hora", (a) => a.f.dataHora], ["Município", (a) => a.f.municipio],
       ["Região", (a) => ({ ilha: "Grande Ilha", interior: "Interior" }[a.regiao] || "")],
-      ["Bioma", (a) => a.f.bioma], ["Latitude", (a) => a.f.latitude], ["Longitude", (a) => a.f.longitude],
+      ["Bioma", (a) => a.f.bioma],
+      ["Amazônia Legal", (a) => {
+        const bm = a.biomaMeta;
+        if (typeof bm?.amazoniaLegal === "boolean") return bm.amazoniaLegal ? "Sim (Oeste de 44° W)" : "Não (Leste de 44° W)";
+        const lng = parseCoord(a.f.longitude);
+        if (Number.isFinite(lng) && lng >= -180 && lng <= 180) return lng < -44.0 ? "Sim (Oeste de 44° W)" : "Não (Leste de 44° W)";
+        return "";
+      }],
+      ["Latitude", (a) => a.f.latitude], ["Longitude", (a) => a.f.longitude],
       ["Referência", (a) => a.f.referencia], ["CAR", (a) => a.f.car],
       ["Área medida (m²)", (a) => a.areaMedida?.areaM2 ? Number(a.areaMedida.areaM2).toFixed(2).replace(".", ",") : ""],
       ["Área medida (ha)", (a) => a.areaMedida?.areaHa ? Number(a.areaMedida.areaHa).toFixed(4).replace(".", ",") : ""],
@@ -3711,7 +3801,7 @@
 
       <section class="doc-sec"><h3>1. Documento e Local da Ocorrência</h3>
         <div class="doc-grid">
-          ${D("Data/hora da lavratura", fmtDataHora(f.dataHora))}${D("Unidade", f.unidade)}${D("UF", f.uf)}${D("Bioma", f.bioma)}
+          ${D("Data/hora da lavratura", fmtDataHora(f.dataHora))}${D("Unidade", f.unidade)}${D("UF", f.uf)}${D("Bioma", formatarBiomaDoc(f, a.biomaMeta))}
           ${D("Município", f.municipio, "s2")}${D("Região", regiao, "s2")}
           ${D("Latitude", f.latitude ? `${f.latitude} (${toDMS(f.latitude, true)})` : "")}${D("Longitude", f.longitude ? `${f.longitude} (${toDMS(f.longitude, false)})` : "")}
           ${D("Precisão GPS", f.gpsPrecisao ? `±${f.gpsPrecisao} m` : "Manual")}${D("CAR", f.car)}
@@ -4405,6 +4495,14 @@
   renderNet();
   renderContaUI();
   updateAccessGate();
+  window.BiomasMA?.load?.().then((ds) => {
+    if (!ds || !wiz.auto || biomaManual) return;
+    const lat = parseCoord(F("latitude")?.value);
+    const lng = parseCoord(F("longitude")?.value);
+    if (isValidLatLng(lat, lng)) {
+      aplicarBiomaAutomatico(lat, lng, F("municipio")?.value || "", { force: false, dirty: false });
+    }
+  });
   setTimeout(() => {
     if (!window.Cloud) {
       renderContaUI();

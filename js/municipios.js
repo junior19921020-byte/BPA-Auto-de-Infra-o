@@ -26,6 +26,24 @@ window.GRANDE_ILHA = ["São Luís","São José de Ribamar","Paço do Lumiar","Ra
   const BIOMA_AMAZONIA = "Amazônia";
   const BIOMA_CERRADO = "Cerrado";
 
+  function legalFallback(lat, lng, bioma) {
+    if (window.BiomasMA?.classificarRecorteLegal) {
+      return window.BiomasMA.classificarRecorteLegal(lat, lng, bioma);
+    }
+    const amazoniaLegal = lng < -44.0;
+    const recorteLabel = amazoniaLegal
+      ? "Amazônia Legal (Oeste de 44° W)"
+      : "Fora da Amazônia Legal (Leste de 44° W)";
+    const reservaLegalRef = amazoniaLegal && bioma === BIOMA_AMAZONIA
+      ? "RL 80% (floresta na Amazônia Legal — art. 12, I, a)"
+      : amazoniaLegal && bioma === BIOMA_CERRADO
+        ? "RL 35% (cerrado na Amazônia Legal — art. 12, I, b)"
+        : amazoniaLegal
+          ? "RL 80% floresta / 35% cerrado / 20% campos (art. 12, I)"
+          : "RL 20% (fora da Amazônia Legal — art. 12, II)";
+    return { amazoniaLegal, recorteLabel, reservaLegalRef };
+  }
+
   // Litoral Ocidental (Reentrâncias Maranhenses + Golfão Maranhense / Ilha de São Luís / Alcântara)
   const POLY_COSTA_OCIDENTAL = [
     [-0.80, -46.20], [-0.50, -44.00], [-1.80, -43.50], [-2.30, -43.80],
@@ -43,18 +61,17 @@ window.GRANDE_ILHA = ["São Luís","São José de Ribamar","Paço do Lumiar","Ra
 
   // Transição/Domínio Caatinga (extremo leste/nordeste do MA + Nordeste semiárido a leste do Rio Parnaíba)
   const POLY_CAATINGA = [
-    [-2.90, -41.95], [-2.95, -42.25], [-3.08, -42.46], [-3.40, -42.46],
-    [-3.55, -42.45], [-3.80, -42.55], [-4.50, -42.40], [-5.50, -42.30],
-    [-7.00, -42.50], [-9.50, -43.50], [-15.50, -43.00], [-15.50, -37.00],
-    [-2.50, -34.50], [-2.90, -41.60]
+    [-2.84, -41.88], [-2.95, -41.88], [-3.10, -42.05], [-3.80, -42.15],
+    [-5.50, -42.20], [-7.00, -42.10], [-9.50, -43.00], [-15.50, -43.00],
+    [-15.50, -37.00], [-2.50, -34.50], [-2.84, -41.60]
   ];
 
-  // Domínio Amazônico (noroeste, oeste e centro-norte do MA + bacia amazônica a oeste)
+  // Domínio Amazônico (noroeste, oeste, Baixada, São Luís e centro-norte do MA)
   const POLY_AMAZONIA = [
-    [-2.60, -43.95], [-3.05, -44.10], [-3.45, -44.15], [-3.80, -44.30],
-    [-4.15, -44.45], [-4.65, -44.85], [-5.05, -45.45], [-5.15, -46.20],
-    [-5.45, -46.95], [-5.72, -47.48], [-5.85, -47.75], [-5.50, -48.60],
-    [-12.00, -49.50], [-12.00, -74.00], [5.50, -74.00], [5.50, -44.00]
+    [-1.00, -43.95], [-2.65, -43.95], [-3.05, -44.10], [-3.45, -44.15],
+    [-3.80, -44.30], [-4.15, -44.45], [-4.65, -44.85], [-5.05, -45.45],
+    [-5.15, -46.20], [-5.40, -46.95], [-5.25, -47.55], [-5.45, -48.60],
+    [-12.00, -49.50], [-12.00, -74.00], [5.50, -74.00], [5.50, -43.95]
   ];
 
   const MUN_COSTEIROS = new Set([
@@ -62,69 +79,102 @@ window.GRANDE_ILHA = ["São Luís","São José de Ribamar","Paço do Lumiar","Ra
     "Alcântara", "Apicum-Açu", "Bacuri", "Cândido Mendes", "Carutapera", "Cedral",
     "Cururupu", "Godofredo Viana", "Guimarães", "Humberto de Campos", "Icatu",
     "Luís Domingues", "Paulino Neves", "Porto Rico do Maranhão", "Primeira Cruz",
-    "Santo Amaro do Maranhão", "Serrano do Maranhão", "Turiaçu", "Tutóia"
+    "Santo Amaro do Maranhão", "Serrano do Maranhão", "Turiaçu", "Tutóia",
+    "Água Doce do Maranhão", "Araioses"
   ].map(normNome));
 
-  const MUN_CAATINGA = new Set([
-    "Água Doce do Maranhão", "Araioses", "Magalhães de Almeida",
-    "Santana do Maranhão", "São Bernardo"
-  ].map(normNome));
-
+  // Alinhado ao IBGE 1:250.000: Grande Ilha e litoral ocidental pertencem ao bioma Amazônia;
+  // Imperatriz pertence ao Cerrado (dentro da Amazônia Legal, oeste de 44° W).
   const MUN_AMAZONIA = new Set([
-    "Açailândia", "Altamira do Maranhão", "Alto Alegre do Maranhão", "Alto Alegre do Pindaré",
-    "Amapá do Maranhão", "Anajatuba", "Araguanã", "Arame", "Arari", "Axixá",
-    "Bacabal", "Bacabeira", "Bacurituba", "Bela Vista do Maranhão", "Bequimão",
+    ...window.GRANDE_ILHA,
+    "Açailândia", "Alcântara", "Altamira do Maranhão", "Alto Alegre do Maranhão", "Alto Alegre do Pindaré",
+    "Amapá do Maranhão", "Anajatuba", "Apicum-Açu", "Araguanã", "Arame", "Arari", "Axixá",
+    "Bacabal", "Bacabeira", "Bacuri", "Bacurituba", "Bela Vista do Maranhão", "Bequimão",
     "Boa Vista do Gurupi", "Bom Jardim", "Bom Jesus das Selvas", "Bom Lugar",
-    "Brejo de Areia", "Buriticupu", "Buritirana", "Cajapió", "Cajari", "Cantanhede",
-    "Centro Novo do Maranhão", "Centro do Guilherme", "Cidelândia", "Conceição do Lago-Açu",
-    "Davinópolis", "Governador Newton Bello", "Governador Nunes Freire", "Igarapé do Meio",
-    "Imperatriz", "Itapecuru Mirim", "Itinga do Maranhão", "João Lisboa", "Junco do Maranhão",
-    "Lago Verde", "Lago da Pedra", "Lago do Junco", "Lago dos Rodrigues", "Maracaçumé",
+    "Brejo de Areia", "Buriticupu", "Buritirana", "Cajapió", "Cajari", "Cândido Mendes", "Cantanhede",
+    "Carutapera", "Cedral", "Centro Novo do Maranhão", "Centro do Guilherme", "Cidelândia", "Conceição do Lago-Açu",
+    "Cururupu", "Davinópolis", "Godofredo Viana", "Governador Newton Bello", "Governador Nunes Freire", "Guimarães",
+    "Igarapé do Meio", "Itapecuru Mirim", "Itinga do Maranhão", "João Lisboa", "Junco do Maranhão",
+    "Lago Verde", "Lago da Pedra", "Lago do Junco", "Lago dos Rodrigues", "Luís Domingues", "Maracaçumé",
     "Marajá do Sena", "Maranhãozinho", "Matinha", "Matões do Norte", "Miranda do Norte",
     "Mirinzal", "Monção", "Nova Olinda do Maranhão", "Olho d'Água das Cunhãs",
     "Olinda Nova do Maranhão", "Palmeirândia", "Paulo Ramos", "Pedro do Rosário",
-    "Penalva", "Peri Mirim", "Pindaré-Mirim", "Pinheiro", "Pio XII", "Presidente Médici",
+    "Penalva", "Peri Mirim", "Pindaré-Mirim", "Pinheiro", "Pio XII", "Porto Rico do Maranhão", "Presidente Médici",
     "Presidente Sarney", "Rosário", "Santa Helena", "Santa Inês", "Santa Luzia",
     "Santa Luzia do Paruá", "Santa Rita", "São Bento", "São Francisco do Brejão",
     "São João Batista", "São João do Carú", "São Luís Gonzaga do Maranhão",
     "São Mateus do Maranhão", "São Pedro da Água Branca", "São Vicente Ferrer",
-    "Satubinha", "Senador La Rocque", "Tufilândia", "Turilândia", "Viana",
-    "Vila Nova dos Martírios", "Vitorino Freire", "Vitória do Mearim", "Zé Doca"
+    "Satubinha", "Senador La Rocque", "Serrano do Maranhão", "Tufilândia", "Turiaçu", "Turilândia",
+    "Viana", "Vila Nova dos Martírios", "Vitorino Freire", "Vitória do Mearim", "Zé Doca"
   ].map(normNome));
 
+  // Alinhado ao IBGE 1:250.000: Araioses possui faixa leste no bioma Caatinga (sede em Cerrado).
+  const MUN_CAATINGA_TRANSICAO = new Set(["Araioses"].map(normNome));
   const MUN_MA_SET = new Set((window.MUNICIPIOS_MA || []).map(normNome));
 
   window.detectarBioma = function detectarBioma(lat, lng, municipio) {
     const la = Number(lat);
     const lo = Number(lng);
     if (Number.isFinite(la) && Number.isFinite(lo) && la >= -90 && la <= 90 && lo >= -180 && lo <= 180) {
-      if (pointInPolygon(la, lo, POLY_COSTA_OCIDENTAL) || pointInPolygon(la, lo, POLY_COSTA_ORIENTAL)) {
-        return { bioma: BIOMA_COSTEIRO, origem: "gps", detalhe: "Sistema Costeiro-Marinho (IBGE)" };
-      }
-      if (pointInPolygon(la, lo, POLY_CAATINGA)) {
-        return { bioma: BIOMA_CAATINGA, origem: "gps", detalhe: "Transição/Domínio Caatinga (IBGE)" };
-      }
-      if (pointInPolygon(la, lo, POLY_AMAZONIA)) {
-        return { bioma: BIOMA_AMAZONIA, origem: "gps", detalhe: "Domínio Amazônico (IBGE)" };
-      }
-      return { bioma: BIOMA_CERRADO, origem: "gps", detalhe: "Domínio Cerrado (IBGE)" };
+      // 1) Prioriza os polígonos oficiais exatos do IBGE (1:250.000) carregados offline
+      const exato = window.BiomasMA?.detectarSincrono?.(la, lo);
+      if (exato) return exato;
+
+      // 2) Fallback geométrico enquanto data/biomas-ma.json carrega ou fora do recorte do MA
+      const sistemaCosteiro = pointInPolygon(la, lo, POLY_COSTA_OCIDENTAL) || pointInPolygon(la, lo, POLY_COSTA_ORIENTAL);
+      const bioma = pointInPolygon(la, lo, POLY_CAATINGA)
+        ? BIOMA_CAATINGA
+        : pointInPolygon(la, lo, POLY_AMAZONIA)
+          ? BIOMA_AMAZONIA
+          : BIOMA_CERRADO;
+      const legal = legalFallback(la, lo, bioma);
+      const partes = ["Estimativa local (aguardando IBGE 1:250k)"];
+      if (sistemaCosteiro) partes.push("Sistema Costeiro-Marinho");
+      partes.push(legal.recorteLabel);
+      return {
+        bioma,
+        sistemaCosteiro,
+        amazoniaLegal: legal.amazoniaLegal,
+        recorteLabel: legal.recorteLabel,
+        reservaLegalRef: legal.reservaLegalRef,
+        origem: "gps",
+        precisao: "fallback",
+        detalhe: partes.join(" · ")
+      };
     }
 
     const key = normNome(municipio);
     if (!key) return null;
-    if (MUN_COSTEIROS.has(key)) {
-      return { bioma: BIOMA_COSTEIRO, origem: "municipio", detalhe: "Município costeiro (IBGE)" };
-    }
-    if (MUN_CAATINGA.has(key)) {
-      return { bioma: BIOMA_CAATINGA, origem: "municipio", detalhe: "Transição/Domínio Caatinga (IBGE)" };
-    }
+    const sistemaCosteiro = MUN_COSTEIROS.has(key);
     if (MUN_AMAZONIA.has(key)) {
-      return { bioma: BIOMA_AMAZONIA, origem: "municipio", detalhe: "Município em bioma Amazônia (IBGE)" };
+      return {
+        bioma: BIOMA_AMAZONIA,
+        sistemaCosteiro,
+        amazoniaLegal: null,
+        recorteLabel: "",
+        reservaLegalRef: "",
+        origem: "municipio",
+        precisao: "municipio",
+        detalhe: sistemaCosteiro
+          ? "Município em bioma Amazônia · Também em Sistema Costeiro-Marinho (IBGE 1:250.000) — informe GPS para ponto exato"
+          : "Município em bioma Amazônia (IBGE 1:250.000) — informe GPS para confirmar recorte legal (44° W)"
+      };
     }
     if (MUN_MA_SET.has(key)) {
-      return { bioma: BIOMA_CERRADO, origem: "municipio", detalhe: "Município em bioma Cerrado (IBGE)" };
+      const notaCaat = MUN_CAATINGA_TRANSICAO.has(key) ? " · Faixa leste do município em Caatinga" : "";
+      return {
+        bioma: BIOMA_CERRADO,
+        sistemaCosteiro,
+        amazoniaLegal: null,
+        recorteLabel: "",
+        reservaLegalRef: "",
+        origem: "municipio",
+        precisao: "municipio",
+        detalhe: sistemaCosteiro
+          ? `Município em bioma Cerrado · Também em Sistema Costeiro-Marinho (IBGE 1:250.000)${notaCaat} — informe GPS para ponto exato`
+          : `Município em bioma Cerrado (IBGE 1:250.000)${notaCaat} — informe GPS para confirmar recorte legal (44° W)`
+      };
     }
     return null;
   };
 })();
-

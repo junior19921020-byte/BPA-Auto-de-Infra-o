@@ -1699,6 +1699,110 @@ body.guia-off [data-guia] { display: none !important; }
 .req-mark { color: var(--vermelho); font-weight: 800; margin-left: 3px; }
 .req-legend { margin: -.25rem 0 .65rem; font-size: .78rem; }
 
+/* ---------------- Código Florestal (APP / RL) ---------------- */
+.leg-lista > * { min-width: 0; }
+.leg-card.cf {
+  border-left: 4px solid #0f766e;
+  background: #f8fffe;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.leg-card.cf > * { min-width: 0; }
+.leg-card.cf .btn {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+  line-height: 1.25;
+}
+.tag.cf-tag {
+  background: #ccfbf1;
+  color: #115e59;
+  border: 1px solid #99f6e4;
+}
+.cf-bullets {
+  margin: .35rem 0 .5rem;
+  padding-left: 1.15rem;
+  font-size: .84rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.cf-bullets li { margin-bottom: .22rem; }
+.cf-ref-banner {
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  border-left: 4px solid #0f766e;
+  border-radius: var(--radius);
+  padding: .9rem 1rem;
+}
+.cf-ref-banner h2 {
+  margin: 0 0 .25rem;
+  font-size: 1rem;
+  color: #115e59;
+}
+.cf-ref-banner > p {
+  margin: 0 0 .65rem;
+  font-size: .82rem;
+  color: #134e4a;
+}
+.cf-ref-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: .75rem;
+}
+@media (min-width: 760px) {
+  .cf-ref-grid { grid-template-columns: 1fr 1fr; }
+}
+.cf-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  background: #fff;
+  border: 1px solid #ccfbf1;
+  border-radius: 8px;
+  padding: .55rem .65rem;
+  overflow-x: auto;
+}
+.cf-table-wrap h3 {
+  margin: 0 0 .4rem;
+  font-size: .84rem;
+  color: var(--verde-900);
+}
+.cf-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .79rem;
+}
+.cf-table th, .cf-table td {
+  text-align: left;
+  padding: .3rem .4rem;
+  border-bottom: 1px solid #e5e7eb;
+  vertical-align: top;
+}
+.cf-table th {
+  font-weight: 700;
+  color: #115e59;
+  background: #f0fdfa;
+  white-space: normal;
+}
+.cf-table tr:last-child td { border-bottom: 0; }
+.modal-cf { max-width: 760px; }
+.modal-cf .cf-modal-body { display: grid; gap: .8rem; padding: .2rem 0 .4rem; }
+.modal-cf .cf-modal-note {
+  margin: 0;
+  padding: .55rem .7rem;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #78350f;
+  font-size: .8rem;
+  line-height: 1.4;
+}
+
+
 
 
 

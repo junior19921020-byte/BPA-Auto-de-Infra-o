@@ -853,4 +853,214 @@
       default: return { total: 0, memoria: "" };
     }
   };
+
+  /* Referência embarcada — Código Florestal Brasileiro (Lei Federal nº 12.651/2012).
+   * Mantida separada de window.LEGISLACAO para não poluir o seletor de multas da Etapa 3. */
+  const CF_NORMA = "Lei Federal nº 12.651/2012 (Código Florestal)";
+  window.CF_CAT = "Código Florestal (APP/RL)";
+  window.CODIGO_FLORESTAL = [
+    {
+      id: "CF-A1A",
+      norma: CF_NORMA,
+      artigo: "Art. 1º-A",
+      titulo: "Normas gerais de proteção da vegetação nativa",
+      resumo: "Estabelece normas gerais sobre a proteção da vegetação, Áreas de Preservação Permanente (APP), Reserva Legal, exploração florestal, suprimento de matéria-prima florestal, controle de origem e prevenção e controle de incêndios florestais.",
+      detalhes: [
+        "Princípio da função ecológica e socioeconômica das florestas e demais formas de vegetação nativa.",
+        "Base legal federal aplicada em conjunto com o Decreto nº 6.514/2008 e a Lei Estadual nº 5.405/1992 (MA)."
+      ],
+      palavras: "codigo florestal vegetacao nativa protecao principios normas gerais 12651"
+    },
+    {
+      id: "CF-A3",
+      norma: CF_NORMA,
+      artigo: "Art. 3º",
+      titulo: "Definições legais: Amazônia Legal (44° W), APP e Reserva Legal",
+      resumo: "Define os conceitos-chave usados na lavratura do auto ambiental em campo, incluindo o critério legal do Meridiano 44° W para a Amazônia Legal no Maranhão.",
+      detalhes: [
+        "Amazônia Legal (inc. I c/c LC nº 124/2007, art. 2º): no Maranhão, todo o território a oeste do meridiano de 44° W (ex.: São Luís, Imperatriz, Balsas, Grajaú).",
+        "APP (inc. II): área protegida, coberta ou não por vegetação nativa, com função ambiental de preservar recursos hídricos, paisagem, estabilidade geológica e biodiversidade.",
+        "Reserva Legal (inc. III): área localizada no interior de propriedade ou posse rural delimitada conforme art. 12.",
+        "Área Rural Consolidada (inc. IV): ocupação antrópica preexistente a 22 de julho de 2008.",
+        "Nascente (inc. XVII) / Olho d'água (inc. XVIII): afloramento natural do lençol freático (perene ou intermitente).",
+        "Manguezal (inc. XIII): ecossistema litorâneo de solos alagadiços, sujeito à ação das marés.",
+        "Restinga (inc. XVI): depósito arenoso paralelo à linha da costa, com vegetação adaptada.",
+        "Utilidade Pública (inc. VIII), Interesse Social (inc. IX) e Baixo Impacto (inc. X): hipóteses taxativas para intervenção excepcional em APP."
+      ],
+      palavras: "definicoes amazonia legal 44 meridiano app reserva legal nascente olho dagua manguezal restinga consolidada utilidade publica interesse social baixo impacto"
+    },
+    {
+      id: "CF-A4",
+      norma: CF_NORMA,
+      artigo: "Art. 4º",
+      titulo: "Áreas de Preservação Permanente (APP) — faixas e limites",
+      resumo: "Define as faixas mínimas obrigatórias de proteção em zonas rurais ou urbanas, medidas desde a borda da calha do leito regular.",
+      detalhes: [
+        "Cursos d'água até 10 m de largura → faixa marginal mínima de 30 m.",
+        "Cursos d'água de 10 m a 50 m de largura → faixa marginal mínima de 50 m.",
+        "Cursos d'água de 50 m a 200 m de largura → faixa marginal mínima de 100 m.",
+        "Cursos d'água de 200 m a 600 m de largura → faixa marginal mínima de 200 m.",
+        "Cursos d'água acima de 600 m de largura → faixa marginal mínima de 500 m.",
+        "Lagos e lagoas naturais: 100 m (rural > 20 ha), 50 m (rural ≤ 20 ha) e 30 m (zona urbana).",
+        "Nascentes e olhos d'água perenes: raio mínimo de 50 m.",
+        "Encostas com declividade superior a 45° (100% na linha de maior declive).",
+        "Restingas, como fixadoras de dunas ou estabilizadoras de mangues.",
+        "Manguezais, em toda a sua extensão.",
+        "Bordas de tabuleiros ou chapadas: faixa mínima de 100 m em projeção horizontal.",
+        "Topo de morros, montes, montanhas e serras (altura ≥ 100 m e inclinação média > 25°), no terço superior.",
+        "Áreas em altitude superior a 1.800 m.",
+        "Veredas: faixa marginal mínima de 50 m a partir do espaço brejoso/encharcado."
+      ],
+      nota: "A largura real do leito regular deve ser conferida em campo para enquadrar a faixa exata.",
+      enquadramentoId: "D6514-A43",
+      enquadramentoLabel: "Autuar dano em APP (Dec. 6.514, Art. 43) →",
+      palavras: "app area preservacao permanente rio curso dagua 30m 50m 100m 200m 500m nascente lago lagoa manguezal restinga duna encosta 45 chapada topo morro vereda altitude"
+    },
+    {
+      id: "CF-A6",
+      norma: CF_NORMA,
+      artigo: "Art. 6º",
+      titulo: "APP declarada de interesse social pelo Poder Executivo",
+      resumo: "Permite que áreas cobertas por florestas ou outras formas de vegetação destinadas a conter erosão, proteger restingas/várzeas, abrigar fauna ameaçada ou assegurar bem-estar público sejam declaradas APP por ato do Chefe do Poder Executivo.",
+      detalhes: [
+        "Complementa as APPs instituídas diretamente pelo art. 4º.",
+        "No Maranhão, verificar decretos estaduais ou municipais de proteção ambiental vigentes na área."
+      ],
+      enquadramentoId: "D6514-A43",
+      enquadramentoLabel: "Autuar dano em APP (Dec. 6.514, Art. 43) →",
+      palavras: "app interesse social decreto poder executivo erosao varzea"
+    },
+    {
+      id: "CF-A7-8",
+      norma: CF_NORMA,
+      artigo: "Arts. 7º e 8º",
+      titulo: "Regime de proteção da APP e obrigação propter rem",
+      resumo: "A vegetação em APP deve ser mantida pelo proprietário, possuidor ou ocupante. Suprimida irregularmente, surge obrigação de recomposição que acompanha o imóvel (propter rem).",
+      detalhes: [
+        "A intervenção ou supressão em APP somente ocorre em casos excepcionais de utilidade pública, interesse social ou baixo impacto ambiental (art. 8º).",
+        "A supressão de vegetação em APP de nascentes, dunas e restingas só é admitida por utilidade pública (exceto interesse social em dunas/restingas fixadoras quando inexistente alternativa).",
+        "A obrigação de recompor transmite-se ao sucessor em caso de transferência de domínio ou posse."
+      ],
+      enquadramentoId: "D6514-A43",
+      enquadramentoLabel: "Autuar dano em APP (Dec. 6.514, Art. 43) →",
+      palavras: "intervencao app supressao recomposicao propter rem excecoes art 7 art 8"
+    },
+    {
+      id: "CF-A12",
+      norma: CF_NORMA,
+      artigo: "Art. 12",
+      titulo: "Reserva Legal — percentuais no Maranhão (regra dos 44° W)",
+      resumo: "Fixa o percentual mínimo de vegetação nativa a título de Reserva Legal em todo imóvel rural, combinando o critério da Amazônia Legal (Oeste de 44° W no MA) com o bioma/fitofisionomia.",
+      detalhes: [
+        "Amazônia Legal (Oeste de 44° W) — Floresta / Bioma Amazônia (inc. I, a): 80%.",
+        "Amazônia Legal (Oeste de 44° W) — Cerrado (inc. I, b — ex.: Balsas, Imperatriz, Grajaú, Carolina): 35%.",
+        "Amazônia Legal (Oeste de 44° W) — Campos Gerais (inc. I, c): 20%.",
+        "Fora da Amazônia Legal (Leste de 44° W — inc. II — ex.: Caxias, Timon, Chapadinha, Araioses): 20%."
+      ],
+      nota: "Atenção: não confundir Amazônia Legal (44° W) com Bioma Amazônia (IBGE 1:250.000). Use o GPS na Etapa 1 para cruzar ambos automaticamente.",
+      enquadramentoId: "D6514-A51",
+      enquadramentoLabel: "Autuar dano em Reserva Legal (Dec. 6.514, Art. 51) →",
+      palavras: "reserva legal 80% 35% 20% 44° 44 meridiano amazonia legal cerrado floresta maranhao art 12"
+    },
+    {
+      id: "CF-A15-17",
+      norma: CF_NORMA,
+      artigo: "Arts. 15 e 17",
+      titulo: "Cômputo de APP na Reserva Legal e conservação nativa",
+      resumo: "Regula as condições em que a APP pode ser computada na Reserva Legal e determina a conservação da cobertura nativa da RL.",
+      detalhes: [
+        "O cômputo da APP na RL (art. 15) só é admitido quando não houver nova conversão de vegetação, a área estiver conservada ou em recuperação e o imóvel estiver inscrito no CAR.",
+        "A Reserva Legal deve ser conservada com cobertura de vegetação nativa (art. 17), admitido manejo sustentável sem descaracterização."
+      ],
+      enquadramentoId: "D6514-A51",
+      enquadramentoLabel: "Autuar dano em Reserva Legal (Dec. 6.514, Art. 51) →",
+      palavras: "computo app reserva legal manejo sustentavel cobertura nativa art 15 art 17"
+    },
+    {
+      id: "CF-A26",
+      norma: CF_NORMA,
+      artigo: "Art. 26",
+      titulo: "Autorização prévia para supressão de vegetação nativa",
+      resumo: "A supressão de vegetação nativa para uso alternativo do solo depende de cadastramento prévio no CAR e de autorização do órgão ambiental estadual competente.",
+      detalhes: [
+        "O pedido de autorização deve indicar a localização das áreas de APP, Reserva Legal e vegetação remanescente.",
+        "Sem autorização válida (ASV/LAU) emitida pela SEMA-MA/IBAMA, a supressão configura infração ambiental."
+      ],
+      enquadramentoId: "D6514-A50",
+      enquadramentoLabel: "Autuar desmatamento sem licença (Dec. 6.514, Art. 50) →",
+      palavras: "autorizacao supressao desmatamento uso alternativo solo asv sema art 26"
+    },
+    {
+      id: "CF-A29-30",
+      norma: CF_NORMA,
+      artigo: "Arts. 29 e 30",
+      titulo: "Cadastro Ambiental Rural (CAR)",
+      resumo: "Institui o CAR, registro público eletrônico nacional obrigatório para todos os imóveis rurais, com informações georreferenciadas de APP, Reserva Legal e remanescentes.",
+      detalhes: [
+        "A inscrição no CAR é obrigatória e integra os dados ambientais das propriedades e posses rurais (SICAR).",
+        "O registro não constitui título de propriedade ou posse; serve para controle, monitoramento e combate ao desmatamento."
+      ],
+      enquadramentoId: "D6514-A55",
+      enquadramentoLabel: "Autuar falta/irregularidade de RL/CAR (Dec. 6.514, Art. 55) →",
+      palavras: "car cadastro ambiental rural sicar imovel rural art 29 art 30"
+    },
+    {
+      id: "CF-A35-37",
+      norma: CF_NORMA,
+      artigo: "Arts. 35, 36 e 37",
+      titulo: "Controle de origem de produtos florestais (DOF / Sinaflor)",
+      resumo: "Estabelece o controle eletrônico da origem, transporte, armazenamento e comercialização de madeira, carvão e outros produtos florestais nativos.",
+      detalhes: [
+        "O transporte de produtos e subprodutos florestais nativos exige licença obrigatória (DOF/Sinaflor) acompanhando a carga até o beneficiamento final (art. 36).",
+        "O comércio de motosserras e a exploração de madeira também se sujeitam a registro obrigatório no IBAMA."
+      ],
+      enquadramentoId: "D6514-A47",
+      enquadramentoLabel: "Autuar madeira/carvão sem DOF (Dec. 6.514, Art. 47) →",
+      palavras: "dof sinaflor madeira carvao transporte origem guia florestal art 35 art 36 art 37"
+    },
+    {
+      id: "CF-A38",
+      norma: CF_NORMA,
+      artigo: "Art. 38",
+      titulo: "Proibição do uso de fogo na vegetação",
+      resumo: "Proíbe o uso de fogo na vegetação, salvo em hipóteses excepcionais com prévia aprovação do órgão estadual competente (ex.: práticas agrossilvipastoris controladas e manejo em UCs).",
+      detalhes: [
+        "Queimada controlada sem autorização prévia e fora dos critérios de segurança enseja autuação imediata.",
+        "Utilize o atalho Prevfogo / BDQueimadas na Etapa 1 para verificar focos históricos de calor nas coordenadas."
+      ],
+      enquadramentoId: "D6514-A58",
+      enquadramentoLabel: "Autuar uso de fogo sem licença (Dec. 6.514, Art. 58) →",
+      palavras: "fogo queimada incendio florestal prevfogo autorizacao art 38"
+    },
+    {
+      id: "CF-A51",
+      norma: CF_NORMA,
+      artigo: "Art. 51",
+      titulo: "Embargo administrativo de obra ou atividade",
+      resumo: "O órgão ambiental competente, ao tomar conhecimento de desmatamento irregular em APP, Reserva Legal ou uso alternativo sem autorização, deverá embargar a obra ou atividade causadora.",
+      detalhes: [
+        "O embargo busca impedir a continuidade do dano ambiental, propiciar a regeneração e garantir a recuperação da área.",
+        "O descumprimento de embargo constitui infração gravíssima autônoma (Dec. nº 6.514/2008, art. 79)."
+      ],
+      enquadramentoId: "D6514-A79",
+      enquadramentoLabel: "Autuar descumprimento de embargo (Dec. 6.514, Art. 79) →",
+      palavras: "embargo interdicao desmatamento irregular regeneracao descumprimento art 51"
+    },
+    {
+      id: "CF-A61A",
+      norma: CF_NORMA,
+      artigo: "Arts. 61-A e 61-B",
+      titulo: "Áreas rurais consolidadas em APP (marco 22/07/2008)",
+      resumo: "Disciplina a continuidade das atividades agrossilvipastoris, ecoturismo e turismo rural em áreas rurais consolidadas em APP antes de 22 de julho de 2008, mediante recomposição proporcional em módulos fiscais.",
+      detalhes: [
+        "Para rios com ocupação consolidada: recomposição mínima de 5 m (até 1 módulo fiscal), 8 m (1 a 2 MF), 15 m (2 a 4 MF) e 20 a 100 m (> 4 MF).",
+        "Nascentes consolidadas: recomposição em raio mínimo de 15 m.",
+        "A regra não autoriza novo desmatamento após 22/07/2008."
+      ],
+      enquadramentoId: "D6514-A48",
+      enquadramentoLabel: "Autuar impedimento de regeneração (Dec. 6.514, Art. 48) →",
+      palavras: "area rural consolidada 2008 modulo fiscal recomposicao app nascente 15m art 61-a art 61-b"
+    }
+  ];
 })();
+
